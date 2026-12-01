@@ -1,0 +1,14 @@
+.legal-shell{width:min(100% - 48px,820px);margin:0 auto;padding:32px 0 56px;color:#42463d}
+.legal-back{display:inline-flex;align-items:center;gap:7px;margin:6px 0 26px;color:#64755c;text-decoration:none;font-size:12px;font-weight:600}
+.legal-back:hover{text-decoration:underline}
+.legal-card{padding:clamp(24px,5vw,48px);border:1px solid #e8e9e3;border-radius:12px;background:#fff;box-shadow:0 12px 40px #22220a08}
+.legal-eyebrow{margin:0 0 8px;color:#7a8a70;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.legal-card h1{margin:0;color:#292d26;font-size:clamp(28px,5vw,40px);letter-spacing:-.04em;line-height:1.12}
+.legal-updated{margin:12px 0 30px;color:#8a8d83;font-size:11px}
+.legal-lead{margin:0 0 30px;padding:15px 17px;border-left:3px solid #849477;border-radius:0 7px 7px 0;background:#f6f7f3;color:#65695e;font-size:13px;line-height:1.7}
+.legal-card h2{margin:28px 0 9px;color:#34382f;font-size:16px;letter-spacing:-.02em}
+.legal-card p,.legal-card li{color:#696d63;font-size:12px;line-height:1.8}
+.legal-card ul{padding-left:19px}
+.legal-card a{color:#5d7352;overflow-wrap:anywhere}
+.legal-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:24px;padding-top:18px;border-top:1px solid #edeee9;color:#92958c;font-size:10px}
+@media(max-width:600px){.legal-shell{width:calc(100% - 32px);padding-top:18px}.legal-card{padding:22px 18px}.legal-card p,.legal-card li{font-size:11px}}

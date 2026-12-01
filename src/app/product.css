@@ -7,3 +7,4 @@
 .modal-secondary{margin-top:9px}
 .danger-button{width:100%;margin-top:14px;padding:8px;border:0;background:transparent;color:#a26358;font-size:10px;text-decoration:underline;text-underline-offset:2px}
 .danger-button:hover{color:#803f34}
+.legal-links{display:inline-flex;gap:10px;margin-left:12px}.page-footer a,.login-card small a{color:#66775d;text-underline-offset:2px}.login-card small a:hover{text-decoration:underline}

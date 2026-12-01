@@ -186,9 +186,9 @@ export default function Home() {
       {serverError && <div className="limit-note"><Icon name="info" />{serverError}</div>}
       <form method="get" action="/api/auth/start/google"><button type="submit" className="login-provider google-provider"><span className="google-g">G</span>Continuer avec Google<Icon name="arrow" /></button></form>
       <form method="get" action="/api/auth/start/tiktok"><button type="submit" className="login-provider tiktok-provider"><Icon name="music" />Continuer avec TikTok<Icon name="arrow" /></button></form>
-      <small>En continuant, vous acceptez notre politique de confidentialité et nos conditions d’utilisation.</small>
+      <small>En continuant, vous acceptez notre <a href="/privacy">politique de confidentialité</a> et nos <a href="/terms">conditions d’utilisation</a>.</small>
     </section>
-    <footer className="page-footer"><span>Fait pour publier avec intention.</span><span><Icon name="lock" />Vos contenus vous appartiennent</span></footer>
+    <footer className="page-footer"><span>Fait pour publier avec intention. <span className="legal-links"><a href="/terms">Conditions</a><a href="/privacy">Confidentialité</a></span></span><span><Icon name="lock" />Vos contenus vous appartiennent</span></footer>
   </main>;
 
   return (
@@ -260,7 +260,7 @@ export default function Home() {
         {activeCount >= 6 && <div className="limit-note"><Icon name="info" />Vous avez atteint la limite de 6 vidéos programmées. Une fois qu’une vidéo sera publiée, vous pourrez en programmer une nouvelle.</div>}
       </section>
 
-      <footer className="page-footer"><span>Fait pour publier avec intention.</span><span><Icon name="lock" />Vos contenus vous appartiennent</span></footer>
+      <footer className="page-footer"><span>Fait pour publier avec intention. <span className="legal-links"><a href="/terms">Conditions</a><a href="/privacy">Confidentialité</a></span></span><span><Icon name="lock" />Vos contenus vous appartiennent</span></footer>
       {dialog && <div className="modal-backdrop" role="presentation" onClick={() => setDialog(false)}><section className="connect-modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setDialog(false)} aria-label="Fermer">×</button><div className="modal-icon"><Icon name="music" /></div><h2 id="dialog-title">{account ? "Compte TikTok connecté" : "Connectez votre compte TikTok"}</h2><p>{account ? `${account.displayName}${account.canPublish ? " est prêt pour les publications." : " est connecté, mais n’a pas encore autorisé video.publish."}` : "Vous serez redirigé vers TikTok pour autoriser la connexion et les fonctions de publication."} Les tokens restent chiffrés sur le serveur.</p><div className="modal-note"><Icon name="info" />Le client TikTok doit être audité pour retirer la limite de cinq créateurs par jour et la visibilité privée.</div><form method="get" action="/api/auth/start/tiktok"><input type="hidden" name="intent" value="connect"/><button type="submit" className="primary-button modal-connect">{account ? "Reconnecter avec les autorisations" : "Continuer vers TikTok"}<Icon name="arrow" /></button></form>{account && <button className="secondary-button modal-secondary" onClick={() => void disconnectTikTok()}>Déconnecter TikTok et annuler les vidéos</button>}<button className="danger-button" onClick={() => void deleteUserAccount()}>Supprimer mon compte et mes données</button></section></div>}
     </main>
   );

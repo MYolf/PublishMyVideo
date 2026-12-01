@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./product.css";
+import "./legal.css";
 
 export const metadata: Metadata = {
   title: "plantok — Planifiez vos vidéos TikTok",
