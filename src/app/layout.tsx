@@ -1,0 +1,16 @@
+import type { Metadata } from "next";
+import "./globals.css";
+import "./product.css";
+
+export const metadata: Metadata = {
+  title: "plantok — Planifiez vos vidéos TikTok",
+  description: "Préparez vos vidéos TikTok et organisez vos prochaines publications.",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="fr" className="h-full antialiased">
+      <body className="min-h-full flex flex-col">{children}</body>
+    </html>
+  );
+}
