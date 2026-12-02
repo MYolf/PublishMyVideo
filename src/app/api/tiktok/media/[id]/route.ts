@@ -7,6 +7,7 @@ import { getObject, headObject } from "@/lib/storage";
 // domain root; the handler below also exposes them under /api/tiktok/media/.
 const TIKTOK_VERIFICATION_FILES: Record<string, string> = {
   "tiktokjo94nA5GQOTpd8O53lNXxwakxyLhEhGe.txt": "tiktok-developers-site-verification=jo94nA5GQOTpd8O53lNXxwakxyLhEhGe",
+  "tiktoktdMxx6g3igPyMdsslo4KRk1esncDve3o.txt": "tiktok-developers-site-verification=tdMxx6g3igPyMdsslo4KRk1esncDve3o",
 };
 
 function verificationResponse(id: string, headOnly: boolean) {
