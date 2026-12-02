@@ -99,7 +99,7 @@ export default function Home() {
     if (!consent) { setError("Confirmez votre accord pour envoyer cette vidéo à TikTok à la date prévue."); return; }
     if (!editing && durationSeconds <= 0) { setError("Attendez que la durée de la vidéo soit détectée."); return; }
     if (!editing && durationSeconds > creator.max_video_post_duration_sec) { setError(`Cette vidéo dépasse la durée maximale de ${creator.max_video_post_duration_sec} secondes autorisée par votre compte.`); return; }
-    if (!scheduledAt || new Date(scheduledAt).getTime() <= Date.now()) { setError("Choisissez une date et une heure dans le futur."); return; }
+    if (!scheduledAt || new Date(scheduledAt).getTime() <= Date.now() + 60_000) { setError("Choisissez une date et une heure au moins une minute dans le futur."); return; }
     if (!editing && posts.filter(post => ["scheduled", "publishing", "processing"].includes(post.status)).length >= 6) { setError("Vous avez atteint la limite de 6 vidéos programmées."); return; }
     setSaving(true);
     try {
@@ -119,8 +119,26 @@ export default function Home() {
       }
       const result = await response.json();
       if (!response.ok) {
-        const messages: Record<string, string> = { POST_LIMIT_REACHED: "Vous avez atteint la limite de 6 vidéos programmées.", PUBLISH_SCOPE_REQUIRED: "Autorisez la publication vidéo dans votre connexion TikTok.", VIDEO_DURATION_TOO_LONG: "Cette vidéo dépasse la durée maximale autorisée par TikTok.", PRIVACY_OPTION_UNAVAILABLE: "Cette option de confidentialité n’est plus disponible. Rechargez la page.", TIKTOK_DOMAIN_NOT_VERIFIED: "Le domaine de diffusion des vidéos doit d’abord être vérifié dans TikTok Developer." };
-        throw new Error(messages[result.error] || result.message || "La programmation n’a pas pu être enregistrée.");
+        const messages: Record<string, string> = {
+          POST_LIMIT_REACHED: "Vous avez atteint la limite de 6 vidéos programmées.",
+          PUBLISH_SCOPE_REQUIRED: "Autorisez la publication vidéo dans votre connexion TikTok.",
+          VIDEO_DURATION_TOO_LONG: "Cette vidéo dépasse la durée maximale autorisée par TikTok.",
+          PRIVACY_OPTION_UNAVAILABLE: "Cette option de confidentialité n’est plus disponible. Rechargez la page.",
+          TIKTOK_DOMAIN_NOT_VERIFIED: "Le domaine de diffusion des vidéos doit d’abord être vérifié dans TikTok Developer.",
+          SCHEDULE_MUST_BE_IN_FUTURE: "Choisissez une date et une heure au moins une minute dans le futur.",
+          INVALID_TIMEZONE: "Impossible de confirmer votre fuseau horaire. Rechargez la page et réessayez.",
+          AUDIT_REQUIRES_PRIVATE_POSTS: "En attente de l’audit TikTok : seules les publications « Moi uniquement » sont autorisées.",
+          CREATOR_SETTING_UNAVAILABLE: "Les réglages d’interaction de votre compte TikTok ont changé. Rechargez la page.",
+          DISCLOSURE_REQUIRED: "Indiquez si la vidéo promeut votre entreprise, une marque ou les deux.",
+          DISCLOSURE_TOGGLE_REQUIRED: "La divulgation de contenu commercial doit rester cohérente. Rechargez la page.",
+          BRANDED_CONTENT_REQUIRES_PUBLIC_OR_FRIENDS: "Les partenariats rémunérés doivent être visibles par tout le monde ou par les amis.",
+          UPLOAD_NOT_READY: "Le fichier téléversé a expiré ou n’est plus valide. Retéléversez la vidéo et réessayez.",
+          AUTHENTICATION_REQUIRED: "Votre session a expiré. Rechargez la page et reconnectez-vous.",
+          INVALID_ORIGIN: "Requête refusée. Rechargez la page et réessayez.",
+          INVALID_POST: "Certains champs du formulaire sont invalides.",
+        };
+        const details = result.details ? ` (${JSON.stringify(result.details)})` : "";
+        throw new Error((messages[result.error] || result.message || `La programmation n’a pas pu être enregistrée (code ${result.error || response.status}).`) + details);
       }
       const refresh = await fetch("/api/posts", { cache: "no-store" });
       if (refresh.ok) setPosts((await refresh.json()).posts);
