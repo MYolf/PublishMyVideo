@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { deleteObject } from "@/lib/storage";
 import { signMediaGrant } from "@/lib/security";
 import { freshTikTokToken, queryCreatorInfo, queryPublishStatus } from "@/lib/tiktok";
+import { transcodeToTikTokH264 } from "@/lib/transcode";
 
 loadEnvConfig(process.cwd());
 
@@ -14,6 +15,30 @@ type DuePost = {
 };
 
 let stopping = false;
+
+// Uploads whose codec is not supported by TikTok are queued with status 'transcoding'
+// and converted to H.264 here. Single-process guard: the Set prevents the sequential
+// loop from re-claiming a job that is already running.
+const transcodingInFlight = new Set<string>();
+
+async function processTranscoding() {
+  const db = getDb();
+  const [job] = await db<{ id: string; object_key: string }[]>`
+    SELECT id, object_key FROM media_upload WHERE status = 'transcoding' AND expires_at > now() ORDER BY created_at LIMIT 1`;
+  if (!job || transcodingInFlight.has(job.id)) return;
+  transcodingInFlight.add(job.id);
+  try {
+    console.info("Converting media to TikTok-compatible H.264", { uploadId: job.id });
+    const result = await transcodeToTikTokH264(job.object_key);
+    await db`UPDATE media_upload SET status = 'ready', mime_type = ${result.mimeType}, file_size_bytes = ${result.sizeBytes} WHERE id = ${job.id} AND status = 'transcoding'`;
+    console.info("Media conversion complete", { uploadId: job.id, bytes: result.sizeBytes });
+  } catch (error) {
+    console.error("Media conversion failed", { uploadId: job.id, reason: error instanceof Error ? error.message : "unknown" });
+    await db`UPDATE media_upload SET status = 'deleted' WHERE id = ${job.id} AND status = 'transcoding'`;
+  } finally {
+    transcodingInFlight.delete(job.id);
+  }
+}
 
 async function claimDuePost() {
   const db = getDb();
@@ -163,7 +188,7 @@ async function cleanupPublished() {
 async function cleanupExpiredMedia() {
   const db = getDb();
   const rows = await db<{ id: string; object_key: string }[]>`
-    SELECT id, object_key FROM media_upload WHERE status IN ('uploading', 'ready', 'deleted') AND expires_at <= now()
+    SELECT id, object_key FROM media_upload WHERE status IN ('uploading', 'transcoding', 'ready', 'deleted') AND expires_at <= now()
     OR status = 'deleted' LIMIT 10`;
   for (const row of rows) {
     try { await deleteObject(row.object_key); await db`UPDATE media_upload SET status = 'deleted' WHERE id = ${row.id}`; }
@@ -211,6 +236,7 @@ async function runOnce() {
       await failPost(post, reason, reason.startsWith("INIT_OUTCOME_UNKNOWN"), !reason.startsWith("INIT_OUTCOME_UNKNOWN"));
     }
   }
+  await processTranscoding();
   await pollProcessing();
   await recoverStale();
   await cleanupPublished();

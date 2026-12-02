@@ -12,6 +12,21 @@ import { LoginScreen } from "@/components/app/LoginScreen";
 import { PostQueue } from "@/components/app/PostQueue";
 import type { Creator, Post, TikTokAccount, User } from "@/components/app/types";
 
+// Follows an upload that TikTok would not accept as-is while the worker converts it
+// to H.264. Polls the upload status until it is schedulable, failed, or timed out.
+async function waitForUploadReady(id: string, maxAttempts: number, intervalMs: number): Promise<"ready" | "failed" | "timeout"> {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const response = await fetch(`/api/uploads/${id}`, { cache: "no-store" });
+    if (response.ok) {
+      const data = await response.json() as { status?: string };
+      if (data.status === "ready") return "ready";
+      if (data.status === "deleted" || data.status === "attached") return "failed";
+    }
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+  return "timeout";
+}
+
 export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -165,13 +180,18 @@ export default function App() {
         if (!transfer.ok) throw new Error("Le téléversement vidéo a échoué. Réessayez.");
         const complete = await fetch(`/api/uploads/${upload.uploadId}/complete`, { method: "POST" });
         if (!complete.ok) {
-          const result = await complete.json().catch(() => null as { error?: string; codec?: string } | null);
-          if (result?.error === "UNSUPPORTED_VIDEO_CODEC") {
-            const names: Record<string, string> = { av01: "AV1", "V_AV1": "AV1", hvc1: "H.265", hev1: "H.265", mp4v: "MPEG-4 Visual" };
-            throw new Error(`Vidéo non compatible TikTok : codec détecté « ${names[result.codec || ""] || result.codec} ». TikTok accepte uniquement H.264 (recommandé), H.265, VP8 et VP9 — sinon la miniature ne s'affiche pas sur votre profil. Réencodez la vidéo en MP4 H.264 et réessayez.`);
-          }
-          if (result?.error === "VIDEO_CODEC_UNREADABLE") throw new Error("Impossible de vérifier le format de la vidéo. Réexportez-la en MP4 H.264 et réessayez.");
+          const result = await complete.json().catch(() => null as { error?: string } | null);
+          if (result?.error === "UPLOADED_FILE_MISMATCH") throw new Error("Le fichier téléversé ne correspond pas à la vidéo déclarée. Réessayez.");
           throw new Error("La vérification du fichier a échoué.");
+        }
+        const completeResult = await complete.json().catch(() => ({}) as { transcoding?: boolean });
+        if (completeResult.transcoding) {
+          // The uploaded codec is not supported by TikTok (e.g. AV1): the worker is
+          // converting the file to H.264 so the profile thumbnail renders correctly.
+          setNotice("Conversion de votre vidéo au format TikTok (H.264)…");
+          const outcome = await waitForUploadReady(upload.uploadId, 100, 3000);
+          if (outcome === "timeout") throw new Error("La conversion de la vidéo prend trop de temps. Vérifiez que le worker de publication (npm run worker) est bien lancé, puis réessayez.");
+          if (outcome !== "ready") throw new Error("La conversion automatique de votre vidéo a échoué. Essayez un fichier MP4 H.264 ou réessayez plus tard.");
         }
         response = await fetch("/api/posts", {
           method: "POST",
