@@ -12,6 +12,7 @@ function formatSize(bytes: number) { return `${(bytes / 1024 / 1024).toFixed(1)}
 
 export default function Home() {
   const fileInput = useRef<HTMLInputElement>(null);
+  const previewVideo = useRef<HTMLVideoElement>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [user, setUser] = useState<{ display_name: string; email: string | null; avatar_url: string | null } | null>(null);
   const [account, setAccount] = useState<{ displayName: string; username: string | null; canPublish: boolean } | null>(null);
@@ -22,6 +23,7 @@ export default function Home() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [durationSeconds, setDurationSeconds] = useState(0);
+  const [coverTimestampMs, setCoverTimestampMs] = useState(0);
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
@@ -82,7 +84,7 @@ export default function Home() {
     if (!next) return;
     if (!["video/mp4", "video/webm", "video/quicktime"].includes(next.type)) { setError("Choisissez une vidéo MP4, WebM ou QuickTime."); return; }
     if (next.size > 500 * 1024 * 1024) { setError("La vidéo doit faire moins de 500 Mo."); return; }
-    setError(""); setDurationSeconds(0); setPreview(URL.createObjectURL(next)); setFile(next);
+    setError(""); setDurationSeconds(0); setCoverTimestampMs(0); setPreview(URL.createObjectURL(next)); setFile(next);
   }
   function onFileChange(event: ChangeEvent<HTMLInputElement>) { chooseFile(event.target.files?.[0]); }
   function onDrop(event: DragEvent<HTMLDivElement>) { event.preventDefault(); chooseFile(event.dataTransfer.files[0]); }
@@ -115,7 +117,7 @@ export default function Home() {
         if (!transfer.ok) throw new Error("Le téléversement vidéo a échoué. Réessayez.");
         const complete = await fetch(`/api/uploads/${upload.uploadId}/complete`, { method: "POST" });
         if (!complete.ok) throw new Error("La vérification du fichier a échoué.");
-        response = await fetch("/api/posts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ uploadId: upload.uploadId, title: title.trim(), caption: caption.trim(), scheduledAt: new Date(scheduledAt).toISOString(), timezone, privacyLevel, disableComment: !allowComment, disableDuet: !allowDuet, disableStitch: !allowStitch, commercialContent, brandContent, brandOrganic, aigc, consent: true }) });
+        response = await fetch("/api/posts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ uploadId: upload.uploadId, title: title.trim(), caption: caption.trim(), scheduledAt: new Date(scheduledAt).toISOString(), timezone, privacyLevel, disableComment: !allowComment, disableDuet: !allowDuet, disableStitch: !allowStitch, commercialContent, brandContent, brandOrganic, aigc, videoCoverTimestampMs: coverTimestampMs, consent: true }) });
       }
       const result = await response.json();
       if (!response.ok) {
@@ -136,6 +138,7 @@ export default function Home() {
           AUTHENTICATION_REQUIRED: "Votre session a expiré. Rechargez la page et reconnectez-vous.",
           INVALID_ORIGIN: "Requête refusée. Rechargez la page et réessayez.",
           INVALID_POST: "Certains champs du formulaire sont invalides.",
+          INVALID_COVER_TIMESTAMP: "Choisissez une image à l’intérieur de la vidéo.",
         };
         const details = result.details ? ` (${JSON.stringify(result.details)})` : "";
         throw new Error((messages[result.error] || result.message || `La programmation n’a pas pu être enregistrée (code ${result.error || response.status}).`) + details);
@@ -143,7 +146,7 @@ export default function Home() {
       const refresh = await fetch("/api/posts", { cache: "no-store" });
       if (refresh.ok) setPosts((await refresh.json()).posts);
       setNotice(editing ? "Votre programmation a été modifiée." : "Vidéo ajoutée à la file de programmation.");
-      setFile(null); setPreview(""); setDurationSeconds(0); setTitle(""); setCaption(""); setEditing(null); setConsent(false); if (fileInput.current) fileInput.current.value = "";
+      setFile(null); setPreview(""); setDurationSeconds(0); setCoverTimestampMs(0); setTitle(""); setCaption(""); setEditing(null); setConsent(false); if (fileInput.current) fileInput.current.value = "";
       window.setTimeout(() => setNotice(""), 4500);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Une erreur est survenue. Réessayez."); }
     finally { setSaving(false); }
@@ -194,6 +197,7 @@ export default function Home() {
     setUser(null); setAccount(null); setPosts([]); setCreator(null);
   }
   const activeCount = posts.filter(post => ["scheduled", "publishing", "processing"].includes(post.status)).length;
+  const coverMaxMs = Math.max(0, Math.floor(durationSeconds * 1000) - 1);
 
   if (loadingSession) return <main className="app-shell"><header className="topbar"><a className="brand" href="#home"><span className="brand-mark"><Icon name="spark" /></span><span>plan<span className="brand-light">tok</span></span></a></header><section className="intro"><div className="eyebrow"><span className="eyebrow-line" />VOTRE STUDIO DE PUBLICATION</div><h1>Vos idées, au bon<br className="desktop-break" /> moment.</h1><p>Préparez vos vidéos et organisez vos prochaines publications TikTok.</p></section><div className="empty-state"><strong>Connexion sécurisée…</strong><span>Nous chargeons votre espace.</span></div></main>;
 
@@ -228,8 +232,13 @@ export default function Home() {
           <div className="upload-column">
             <input ref={fileInput} className="visually-hidden" type="file" accept="video/*" onChange={onFileChange} />
             <div className={`upload-zone ${file ? "has-file" : ""}`} onDragOver={e => e.preventDefault()} onDrop={onDrop} onClick={() => fileInput.current?.click()} role="button" tabIndex={0} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") fileInput.current?.click(); }}>
-              {preview ? <><video src={preview} className="video-preview" controls onLoadedMetadata={e => setDurationSeconds(e.currentTarget.duration)} onClick={e => e.stopPropagation()} /><div className="file-meta"><span>{file?.name}{durationSeconds > 0 ? ` · ${Math.round(durationSeconds)} s` : ""}</span><button type="button" className="remove-file" onClick={e => { e.stopPropagation(); setFile(null); setPreview(""); setDurationSeconds(0); if (fileInput.current) fileInput.current.value = ""; }}>Retirer</button></div></> : <><div className="upload-icon"><Icon name="upload" /></div><strong>Glissez votre vidéo ici</strong><span>ou <span className="text-accent">parcourez vos fichiers</span></span><small>MP4, WebM ou MOV · 500 Mo maximum</small></>}
+              {preview ? <><video ref={previewVideo} src={preview} className="video-preview" controls onLoadedMetadata={e => { const maxTimestamp = Math.max(0, Math.floor(e.currentTarget.duration * 1000) - 1); setDurationSeconds(e.currentTarget.duration); setCoverTimestampMs(current => Math.min(current, maxTimestamp)); }} onClick={e => e.stopPropagation()} /><div className="file-meta"><span>{file?.name}{durationSeconds > 0 ? ` · ${Math.round(durationSeconds)} s` : ""}</span><button type="button" className="remove-file" onClick={e => { e.stopPropagation(); setFile(null); setPreview(""); setDurationSeconds(0); setCoverTimestampMs(0); if (fileInput.current) fileInput.current.value = ""; }}>Retirer</button></div></> : <><div className="upload-icon"><Icon name="upload" /></div><strong>Glissez votre vidéo ici</strong><span>ou <span className="text-accent">parcourez vos fichiers</span></span><small>MP4, WebM ou MOV · 500 Mo maximum</small></>}
             </div>
+            {file && durationSeconds > 0 && <div className="cover-picker">
+              <label className="field-label" htmlFor="cover-timestamp">Image de couverture <span>{(coverTimestampMs / 1000).toFixed(1)} s</span></label>
+              <input id="cover-timestamp" type="range" min="0" max={coverMaxMs} step="100" value={Math.min(coverTimestampMs, coverMaxMs)} aria-valuetext={`${(coverTimestampMs / 1000).toFixed(1)} secondes`} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onChange={e => { const timestamp = Number(e.target.value); setCoverTimestampMs(timestamp); if (previewVideo.current) previewVideo.current.currentTime = timestamp / 1000; }} />
+              <small>Faites défiler la vidéo pour choisir l’image affichée sur TikTok.</small>
+            </div>}
             <div className="upload-footnote"><Icon name="shield" /><span>Formats vidéo pris en charge · stockage privé</span></div>
           </div>
           <div className="details-column">

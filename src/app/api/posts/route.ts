@@ -8,7 +8,8 @@ const schema = z.object({
   uploadId: z.uuid(), title: z.string().trim().min(1).max(100), caption: z.string().max(2200).default(""),
   scheduledAt: z.iso.datetime(), timezone: z.string().min(1).max(100), privacyLevel: z.string().min(1).max(60),
   disableComment: z.boolean(), disableDuet: z.boolean(), disableStitch: z.boolean(),
-  commercialContent: z.boolean(), brandContent: z.boolean(), brandOrganic: z.boolean(), aigc: z.boolean(), consent: z.literal(true),
+  commercialContent: z.boolean(), brandContent: z.boolean(), brandOrganic: z.boolean(), aigc: z.boolean(),
+  videoCoverTimestampMs: z.number().int().nonnegative().default(0), consent: z.literal(true),
 });
 
 export async function GET(request: Request) {
@@ -57,9 +58,10 @@ export async function POST(request: Request) {
         WHERE id = ${data.uploadId} AND user_id = ${user.id} AND status = 'ready' AND expires_at > now() FOR UPDATE`;
       if (!media) throw new Error("UPLOAD_NOT_READY");
       if (media.duration_seconds > creator.max_video_post_duration_sec) throw new Error("VIDEO_DURATION_TOO_LONG");
+      if (data.videoCoverTimestampMs > Math.max(0, Math.floor(media.duration_seconds * 1000) - 1)) throw new Error("INVALID_COVER_TIMESTAMP");
       const [created] = await tx<{ id: string }[]>`
-        INSERT INTO scheduled_post (user_id, tiktok_account_id, media_upload_id, status, title, caption, scheduled_at, timezone, file_key, original_file_name, mime_type, file_size_bytes, duration_seconds, privacy_level, disable_comment, disable_duet, disable_stitch, commercial_content, brand_content_toggle, brand_organic_toggle, is_aigc, consented_at, consent_version)
-        VALUES (${user.id}, ${accountId}, ${media.id}, 'scheduled', ${data.title}, ${data.caption}, ${at.toISOString()}, ${data.timezone}, ${media.object_key}, ${media.original_file_name}, ${media.mime_type}, ${media.file_size_bytes}, ${media.duration_seconds}, ${data.privacyLevel}, ${data.disableComment}, ${data.disableDuet}, ${data.disableStitch}, ${data.commercialContent}, ${data.brandContent}, ${data.brandOrganic}, ${data.aigc}, now(), 'v1') RETURNING id`;
+        INSERT INTO scheduled_post (user_id, tiktok_account_id, media_upload_id, status, title, caption, scheduled_at, timezone, file_key, original_file_name, mime_type, file_size_bytes, duration_seconds, privacy_level, disable_comment, disable_duet, disable_stitch, commercial_content, brand_content_toggle, brand_organic_toggle, is_aigc, video_cover_timestamp_ms, consented_at, consent_version)
+        VALUES (${user.id}, ${accountId}, ${media.id}, 'scheduled', ${data.title}, ${data.caption}, ${at.toISOString()}, ${data.timezone}, ${media.object_key}, ${media.original_file_name}, ${media.mime_type}, ${media.file_size_bytes}, ${media.duration_seconds}, ${data.privacyLevel}, ${data.disableComment}, ${data.disableDuet}, ${data.disableStitch}, ${data.commercialContent}, ${data.brandContent}, ${data.brandOrganic}, ${data.aigc}, ${data.videoCoverTimestampMs}, now(), 'v1') RETURNING id`;
       await tx`UPDATE media_upload SET status = 'attached' WHERE id = ${media.id}`;
       await tx`INSERT INTO publication_history (post_id, event, detail) VALUES (${created.id}, 'scheduled', ${tx.json({ consentVersion: "v1", consentedAt: new Date().toISOString() })})`;
       return created;
@@ -69,6 +71,7 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "POST_LIMIT_REACHED") return Response.json({ error: error.message }, { status: 409 });
     if (error instanceof Error && error.message === "UPLOAD_NOT_READY") return Response.json({ error: error.message }, { status: 409 });
     if (error instanceof Error && error.message === "VIDEO_DURATION_TOO_LONG") return Response.json({ error: error.message }, { status: 422 });
+    if (error instanceof Error && error.message === "INVALID_COVER_TIMESTAMP") return Response.json({ error: error.message }, { status: 400 });
     return jsonError(error);
   }
 }

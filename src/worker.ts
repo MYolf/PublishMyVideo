@@ -10,6 +10,7 @@ type DuePost = {
   id: string; user_id: string; tiktok_account_id: string; tiktok_open_id: string; title: string; caption: string; privacy_level: string;
   disable_comment: boolean; disable_duet: boolean; disable_stitch: boolean; brand_content_toggle: boolean; brand_organic_toggle: boolean;
   is_aigc: boolean; file_key: string; mime_type: string; file_size_bytes: string | number; duration_seconds: number; publish_id: string | null;
+  video_cover_timestamp_ms: number;
 };
 
 let stopping = false;
@@ -19,7 +20,7 @@ async function claimDuePost() {
   return db.begin(async tx => {
     const [post] = await tx<DuePost[]>`
       SELECT p.id, p.user_id, p.tiktok_account_id, a.open_id AS tiktok_open_id, p.title, p.caption, p.privacy_level, p.disable_comment, p.disable_duet, p.disable_stitch,
-        p.brand_content_toggle, p.brand_organic_toggle, p.is_aigc, p.file_key, p.mime_type, p.file_size_bytes, p.duration_seconds, p.publish_id
+        p.brand_content_toggle, p.brand_organic_toggle, p.is_aigc, p.file_key, p.mime_type, p.file_size_bytes, p.duration_seconds, p.publish_id, p.video_cover_timestamp_ms
       FROM scheduled_post p JOIN tiktok_account a ON a.id = p.tiktok_account_id
       WHERE p.status = 'scheduled' AND p.scheduled_at <= now() AND a.revoked_at IS NULL
       ORDER BY p.scheduled_at, p.created_at FOR UPDATE OF p SKIP LOCKED LIMIT 1`;
@@ -82,6 +83,7 @@ async function publish(post: DuePost) {
         brand_content_toggle: post.brand_content_toggle,
         brand_organic_toggle: post.brand_organic_toggle,
         is_aigc: post.is_aigc,
+        video_cover_timestamp_ms: Math.max(0, Math.min(post.video_cover_timestamp_ms, Math.max(0, Math.floor(post.duration_seconds * 1000) - 1))),
       },
       source_info: { source: "PULL_FROM_URL", video_url: mediaUrl.toString() },
     }),
