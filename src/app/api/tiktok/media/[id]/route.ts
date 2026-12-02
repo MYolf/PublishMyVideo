@@ -2,17 +2,33 @@ import { getDb } from "@/lib/db";
 import { signMediaGrant, safeEqual } from "@/lib/security";
 import { getObject, headObject } from "@/lib/storage";
 
+// TikTok requires a verification file to be reachable under the URL prefix it pulls
+// videos from. Keep entries in sync with the matching files in public/, which serve the
+// domain root; the handler below also exposes them under /api/tiktok/media/.
+const TIKTOK_VERIFICATION_FILES: Record<string, string> = {
+  "tiktokjo94nA5GQOTpd8O53lNXxwakxyLhEhGe.txt": "tiktok-developers-site-verification=jo94nA5GQOTpd8O53lNXxwakxyLhEhGe",
+};
+
+function verificationResponse(id: string, headOnly: boolean) {
+  const content = /^tiktok[\w-]+\.txt$/.test(id) ? TIKTOK_VERIFICATION_FILES[id] : undefined;
+  if (!content) return null;
+  return new Response(headOnly ? null : content, { headers: { "content-type": "text/plain", "cache-control": "no-store" } });
+}
 
 async function media(request: Request, context: RouteContext<"/api/tiktok/media/[id]">, headOnly: boolean) {
   try {
     const { id } = await context.params;
+    const verification = verificationResponse(id, headOnly);
+    if (verification) return verification;
     const url = new URL(request.url);
     const expiresAt = Number(url.searchParams.get("exp"));
     const signature = url.searchParams.get("sig") || "";
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() || expiresAt > Date.now() + 61 * 60 * 1000) return new Response("Link expired", { status: 403 });
     const db = getDb();
+    // TikTok may start pulling the video as soon as init returns, before the worker has
+    // stored the publish_id; the HMAC signature carried in the URL authorizes the fetch.
     const [post] = await db<{ file_key: string; mime_type: string; file_size_bytes: string | number; status: string }[]>`
-      SELECT file_key, mime_type, file_size_bytes, status FROM scheduled_post WHERE id = ${id} AND publish_id IS NOT NULL LIMIT 1`;
+      SELECT file_key, mime_type, file_size_bytes, status FROM scheduled_post WHERE id = ${id} LIMIT 1`;
     if (!post || !post.file_key || !["publishing", "processing"].includes(post.status) || !safeEqual(signMediaGrant(id, post.file_key, expiresAt), signature)) return new Response("Not found", { status: 404 });
     const range = request.headers.get("range") || undefined;
     const object = headOnly ? await headObject(post.file_key) : await getObject(post.file_key, range);
