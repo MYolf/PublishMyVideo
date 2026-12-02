@@ -41,6 +41,7 @@ export async function POST(request: Request) {
     const { token, accountId, scopes } = await freshTikTokToken(user.id);
     if (!scopes.includes("video.publish")) return Response.json({ error: "PUBLISH_SCOPE_REQUIRED" }, { status: 403 });
     const creator = await queryCreatorInfo(token);
+    if (creator.creator_can_post === false) return Response.json({ error: "CREATOR_POSTING_LIMIT_REACHED" }, { status: 429 });
     if (!creator.privacy_level_options.includes(data.privacyLevel)) return Response.json({ error: "PRIVACY_OPTION_UNAVAILABLE" }, { status: 400 });
     const clientAudited = process.env.TIKTOK_CLIENT_AUDITED === "true";
     if (!clientAudited && data.privacyLevel !== "SELF_ONLY") return Response.json({ error: "AUDIT_REQUIRES_PRIVATE_POSTS" }, { status: 400 });

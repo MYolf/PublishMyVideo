@@ -123,7 +123,7 @@ export function ComposerForm(props: Props) {
         <button
           className="primary-button"
           type="submit"
-          disabled={props.saving || (props.activeCount >= 6 && !props.editing) || !props.canPublish || !props.creator?.clientDomainVerified || (props.commercialContent && !props.brandContent && !props.brandOrganic)}
+          disabled={props.saving || (props.activeCount >= 6 && !props.editing) || !props.canPublish || !props.creator?.clientDomainVerified || props.creator.creator_can_post === false || (props.commercialContent && !props.brandContent && !props.brandOrganic)}
         >
           {props.saving ? "Enregistrement…" : props.editing ? "Enregistrer" : "Programmer"}<Icon name="arrow" />
         </button>

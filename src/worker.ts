@@ -47,6 +47,7 @@ async function publish(post: DuePost) {
   const { token, scopes } = await freshTikTokToken(post.user_id, post.tiktok_account_id);
   if (!scopes.includes("video.publish")) throw new Error("video.publish scope is no longer authorized");
   const creator = await queryCreatorInfo(token);
+  if (creator.creator_can_post === false) throw new Error("TikTok indique que ce compte a atteint sa limite de publications pour aujourd’hui. Relancez la publication plus tard.");
   const clientAudited = process.env.TIKTOK_CLIENT_AUDITED === "true";
   if (!clientAudited && post.privacy_level !== "SELF_ONLY") throw new Error("Unreviewed TikTok clients must publish in SELF_ONLY visibility");
   if (post.duration_seconds > creator.max_video_post_duration_sec) throw new Error("Video duration exceeds the creator account's current limit");

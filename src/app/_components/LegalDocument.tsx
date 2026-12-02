@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 export function LegalDocument({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="legal-shell">
-      <a className="legal-back" href="/">← Retour à plantok</a>
+      <Link className="legal-back" href="/">← Retour à plantok</Link>
       <article className="legal-card">
         <p className="legal-eyebrow">plantok · Lyviia TV</p>
         <h1>{title}</h1>

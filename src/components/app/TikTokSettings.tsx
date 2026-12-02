@@ -77,6 +77,7 @@ export function TikTokSettings({
         <label><input type="checkbox" checked={aigc} onChange={event => onAigcChange(event.target.checked)} />Contenu généré par IA</label>
       </div>
       <small>Durée maximale indiquée par TikTok : {creator.max_video_post_duration_sec} secondes.</small>
+      {creator.creator_can_post === false && <small className="disclosure-error">TikTok indique que ce compte a atteint sa limite de publications pour aujourd’hui. Réessayez plus tard.</small>}
       {!creator.clientAudited && <small className="audit-note">En attente de l’audit TikTok : seules les publications « Moi uniquement » sont disponibles, et l’application est limitée à 5 créateurs actifs par période de 24 h.</small>}
       {!creator.clientDomainVerified && <small className="audit-note">Avant toute programmation, vérifiez le préfixe HTTPS de diffusion des vidéos dans TikTok Developer. Consultez PLAN.md.</small>}
     </div>

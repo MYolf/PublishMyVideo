@@ -20,6 +20,7 @@ export type Creator = {
   duet_disabled: boolean;
   stitch_disabled: boolean;
   max_video_post_duration_sec: number;
+  creator_can_post?: boolean;
   clientAudited: boolean;
   clientDomainVerified: boolean;
 };

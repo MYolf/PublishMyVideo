@@ -132,6 +132,7 @@ export default function App() {
     if (!title.trim()) { setError("Ajoutez un titre à votre publication."); return; }
     if (!user) { setError("Connectez-vous pour enregistrer une programmation."); return; }
     if (!account?.canPublish || !creator) { setError("Connectez votre compte TikTok avec l’autorisation de publication."); return; }
+    if (creator.creator_can_post === false) { setError("TikTok indique que ce compte a atteint sa limite de publications pour aujourd’hui. Réessayez plus tard."); return; }
     if (!creator.clientDomainVerified) { setError("Le domaine HTTPS de diffusion des vidéos doit être vérifié dans TikTok Developer avant de programmer."); return; }
     if (!privacyLevel) { setError("Choisissez la visibilité de cette publication."); return; }
     if (commercialContent && !brandContent && !brandOrganic) { setError("Indiquez si la vidéo promeut votre entreprise, une marque ou les deux."); return; }
@@ -191,6 +192,7 @@ export default function App() {
       if (!response.ok) {
         const messages: Record<string, string> = {
           POST_LIMIT_REACHED: "Vous avez atteint la limite de 6 vidéos programmées.",
+          CREATOR_POSTING_LIMIT_REACHED: "TikTok indique que ce compte a atteint sa limite de publications pour aujourd’hui. Réessayez plus tard.",
           PUBLISH_SCOPE_REQUIRED: "Autorisez la publication vidéo dans votre connexion TikTok.",
           VIDEO_DURATION_TOO_LONG: "Cette vidéo dépasse la durée maximale autorisée par TikTok.",
           PRIVACY_OPTION_UNAVAILABLE: "Cette option de confidentialité n’est plus disponible. Rechargez la page.",
