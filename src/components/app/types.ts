@@ -9,6 +9,7 @@ export type Post = {
   timezone: string;
   error: string | null;
   retryAllowed: boolean;
+  tiktokPostId: string | null;
 };
 
 export type Creator = {

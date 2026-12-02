@@ -1,4 +1,4 @@
-# Plan de finalisation de plantok
+# Plan de finalisation de Publish My Vidéo
 
 ## Objectif
 

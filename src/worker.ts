@@ -76,7 +76,7 @@ async function publish(post: DuePost) {
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8" },
     body: JSON.stringify({
       post_info: {
-        title: post.caption,
+        title: post.caption.trim() || post.title.trim(),
         privacy_level: post.privacy_level,
         disable_comment: post.disable_comment,
         disable_duet: post.disable_duet,
@@ -131,9 +131,12 @@ async function pollProcessing() {
     const { token } = await freshTikTokToken(post.user_id, post.tiktok_account_id);
     const state = await queryPublishStatus(token, post.publish_id);
     if (state.status === "PUBLISH_COMPLETE") {
-      await db`UPDATE scheduled_post SET status = 'published', published_at = now(), last_error = null, updated_at = now() WHERE id = ${post.id} AND status = 'processing'`;
+      // TikTok only returns the post id once the post is public and moderation-approved;
+      // for SELF_ONLY posts it stays null, which is expected while the app is unaudited.
+      const tiktokPostId = state.publicaly_available_post_id?.[0] ?? null;
+      await db`UPDATE scheduled_post SET status = 'published', published_at = now(), tiktok_post_id = ${tiktokPostId}, last_error = null, updated_at = now() WHERE id = ${post.id} AND status = 'processing'`;
       await db`UPDATE media_upload SET status = 'deleted' WHERE id = (SELECT media_upload_id FROM scheduled_post WHERE id = ${post.id})`;
-      await db`INSERT INTO publication_history (post_id, event, detail) VALUES (${post.id}, 'published', ${db.json({ confirmedByTikTok: true })})`;
+      await db`INSERT INTO publication_history (post_id, event, detail) VALUES (${post.id}, 'published', ${db.json({ confirmedByTikTok: true, tiktokPostId })})`;
       await cleanupPublished();
     } else if (state.status === "FAILED") {
       const reason = state.fail_reason || "TikTok could not publish this video";
@@ -220,7 +223,7 @@ async function runOnce() {
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required to run the publishing worker");
-  console.info("plantok worker started; polling the durable PostgreSQL schedule");
+  console.info("Publish My Vidéo worker started; polling the durable PostgreSQL schedule");
   while (!stopping) {
     try { await runOnce(); } catch (error) { console.error("Worker iteration failed", error); }
     await new Promise(resolve => setTimeout(resolve, Number(process.env.WORKER_POLL_INTERVAL_MS || 5000)));

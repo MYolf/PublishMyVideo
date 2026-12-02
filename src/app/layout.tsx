@@ -4,7 +4,7 @@ import "./product.css";
 import "./legal.css";
 
 export const metadata: Metadata = {
-  title: "plantok — Planifiez vos vidéos TikTok",
+  title: "Publish My Vidéo — Planifiez vos vidéos TikTok",
   description: "Préparez vos vidéos TikTok et organisez vos prochaines publications.",
 };
 

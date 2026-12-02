@@ -5,7 +5,7 @@ import { hashSession, newOpaqueToken } from "@/lib/security";
 export type AppUser = { id: string; email: string | null; display_name: string; avatar_url: string | null };
 
 export async function getUser(request: Request): Promise<AppUser | null> {
-  const token = cookieValue(request, "plantok_session");
+  const token = cookieValue(request, "pmv_session");
   if (!token) return null;
   const db = getDb();
   const [row] = await db<AppUser[]>`
@@ -25,6 +25,6 @@ export async function createSession(userId: string) {
 }
 
 export async function revokeSession(request: Request) {
-  const token = cookieValue(request, "plantok_session");
+  const token = cookieValue(request, "pmv_session");
   if (token) await getDb()`DELETE FROM app_session WHERE token_hash = ${hashSession(token)}`;
 }

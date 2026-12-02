@@ -164,7 +164,15 @@ export default function App() {
         const transfer = await fetch(upload.url, { method: "PUT", headers: upload.headers, body: file });
         if (!transfer.ok) throw new Error("Le téléversement vidéo a échoué. Réessayez.");
         const complete = await fetch(`/api/uploads/${upload.uploadId}/complete`, { method: "POST" });
-        if (!complete.ok) throw new Error("La vérification du fichier a échoué.");
+        if (!complete.ok) {
+          const result = await complete.json().catch(() => null as { error?: string; codec?: string } | null);
+          if (result?.error === "UNSUPPORTED_VIDEO_CODEC") {
+            const names: Record<string, string> = { av01: "AV1", "V_AV1": "AV1", hvc1: "H.265", hev1: "H.265", mp4v: "MPEG-4 Visual" };
+            throw new Error(`Vidéo non compatible TikTok : codec détecté « ${names[result.codec || ""] || result.codec} ». TikTok accepte uniquement H.264 (recommandé), H.265, VP8 et VP9 — sinon la miniature ne s'affiche pas sur votre profil. Réencodez la vidéo en MP4 H.264 et réessayez.`);
+          }
+          if (result?.error === "VIDEO_CODEC_UNREADABLE") throw new Error("Impossible de vérifier le format de la vidéo. Réexportez-la en MP4 H.264 et réessayez.");
+          throw new Error("La vérification du fichier a échoué.");
+        }
         response = await fetch("/api/posts", {
           method: "POST",
           headers: { "content-type": "application/json" },

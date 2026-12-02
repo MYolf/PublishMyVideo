@@ -3,7 +3,7 @@ import { cookieValue } from "@/lib/http";
 import { createSession, getUser } from "@/lib/auth";
 import { safeEqual, seal, signValue, verifySignature } from "@/lib/security";
 
-const STATE_COOKIE = "plantok_oauth";
+const STATE_COOKIE = "pmv_oauth";
 const MAX_STATE_AGE_SECONDS = 10 * 60;
 type Provider = "google" | "tiktok";
 type Intent = "login" | "connect";
@@ -186,7 +186,7 @@ export async function finishOAuth(request: Request, provider: Provider) {
     const session = await createSession(userId);
     return redirectResponse(new URL("/", process.env.APP_URL || new URL(request.url).origin), 303, [
       clearCookie(),
-      `plantok_session=${encodeURIComponent(session.token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${session.ttl}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+      `pmv_session=${encodeURIComponent(session.token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${session.ttl}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
     ]);
   } catch (error) {
     console.error("OAuth callback failed", { provider, reason: error instanceof Error ? error.message : "unknown" });

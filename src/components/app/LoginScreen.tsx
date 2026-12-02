@@ -10,7 +10,7 @@ export function LoginScreen({ serverError }: { serverError: string }) {
       <AppIntro description="Connectez-vous pour préparer et organiser vos publications TikTok." />
       <section className="login-card card">
         <div className="login-icon"><Icon name="lock" /></div>
-        <h2>Bienvenue sur plantok</h2>
+        <h2>Bienvenue sur Publish My Vidéo</h2>
         <p>Choisissez une méthode pour accéder à votre espace personnel.</p>
         {serverError && <div className="limit-note"><Icon name="info" />{serverError}</div>}
         <form method="get" action="/api/auth/start/google">

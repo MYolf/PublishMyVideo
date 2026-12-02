@@ -49,11 +49,23 @@ export async function queryCreatorInfo(accessToken: string): Promise<CreatorInfo
   return payload.data;
 }
 
-export async function queryPublishStatus(accessToken: string, publishId: string) {
+export type PublishStatus = {
+  status?: string;
+  fail_reason?: string;
+  // Raw digit strings: TikTok post ids are int64 values that exceed JavaScript's
+  // safe integer range, so they are extracted from the response text, not JSON.parse.
+  publicaly_available_post_id?: string[];
+};
+
+export async function queryPublishStatus(accessToken: string, publishId: string): Promise<PublishStatus> {
   const response = await fetch("https://open.tiktokapis.com/v2/post/publish/status/fetch/", {
     method: "POST", headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json; charset=UTF-8" }, body: JSON.stringify({ publish_id: publishId }), cache: "no-store", signal: AbortSignal.timeout(15_000),
   });
-  const payload = await response.json() as { data?: { status?: string; fail_reason?: string; publicaly_available_post_id?: string[] }; error?: { code?: string } };
+  const raw = await response.text();
+  let payload: { data?: PublishStatus; error?: { code?: string } };
+  try { payload = JSON.parse(raw); } catch { payload = {}; }
   if (!response.ok || payload.error?.code !== "ok" || !payload.data) throw new Error("TIKTOK_STATUS_CHECK_FAILED");
-  return payload.data;
+  const postIds = [...raw.matchAll(/"publicaly_available_post_id"\s*:\s*\[([^\]]*)\]/g)]
+    .flatMap(match => [...match[1].matchAll(/(\d+)/g)].map(hit => hit[1]));
+  return { ...payload.data, publicaly_available_post_id: postIds };
 }

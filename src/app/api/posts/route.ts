@@ -18,11 +18,11 @@ export async function GET(request: Request) {
     if (!user) return Response.json({ error: "AUTHENTICATION_REQUIRED" }, { status: 401 });
     const rows = await getDb()<{
       id: string; title: string; caption: string; scheduled_at: Date; timezone: string; status: string;
-      original_file_name: string; file_size_bytes: string | number; mime_type: string; last_error: string | null; retry_allowed: boolean;
+      original_file_name: string; file_size_bytes: string | number; mime_type: string; last_error: string | null; retry_allowed: boolean; tiktok_post_id: string | null;
     }[]>`
-      SELECT id, title, caption, scheduled_at, timezone, status, original_file_name, file_size_bytes, mime_type, last_error, retry_allowed
+      SELECT id, title, caption, scheduled_at, timezone, status, original_file_name, file_size_bytes, mime_type, last_error, retry_allowed, tiktok_post_id
       FROM scheduled_post WHERE user_id = ${user.id} ORDER BY scheduled_at ASC, created_at ASC`;
-    return Response.json({ posts: rows.map(row => ({ id: row.id, title: row.title, caption: row.caption, scheduledAt: new Date(row.scheduled_at).toISOString(), timezone: row.timezone, status: row.status, fileName: row.original_file_name, size: Number(row.file_size_bytes), mimeType: row.mime_type, error: row.last_error, retryAllowed: row.retry_allowed })) }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ posts: rows.map(row => ({ id: row.id, title: row.title, caption: row.caption, scheduledAt: new Date(row.scheduled_at).toISOString(), timezone: row.timezone, status: row.status, fileName: row.original_file_name, size: Number(row.file_size_bytes), mimeType: row.mime_type, error: row.last_error, retryAllowed: row.retry_allowed, tiktokPostId: row.tiktok_post_id })) }, { headers: { "cache-control": "no-store" } });
   } catch (error) { return jsonError(error); }
 }
 

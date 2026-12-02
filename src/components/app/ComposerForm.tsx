@@ -105,7 +105,7 @@ export function ComposerForm(props: Props) {
       <label className="consent-row">
         <input type="checkbox" checked={props.consent} onChange={event => props.onConsentChange(event.target.checked)} />
         <span>
-          J’autorise plantok à envoyer cette vidéo à TikTok à la date prévue, avec la légende et les paramètres sélectionnés. TikTok peut prendre quelques minutes pour traiter la publication. <br />
+          J’autorise Publish My Vidéo à envoyer cette vidéo à TikTok à la date prévue, avec la légende et les paramètres sélectionnés. TikTok peut prendre quelques minutes pour traiter la publication. <br />
           {props.brandContent ? (
             <>
               <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noreferrer">By posting, you agree to TikTok&apos;s Branded Content Policy</a>

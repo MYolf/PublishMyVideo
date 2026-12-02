@@ -46,6 +46,7 @@ export function PostQueue({ posts, activeCount, onEdit, onRemove, onRetry }: Pro
                   <span><Icon name="calendar" />{formatDate(post.scheduledAt)}</span>
                   <span className="meta-divider" />
                   <span><Icon name="film" />{formatSize(post.size)}</span>
+                  {post.tiktokPostId && (<><span className="meta-divider" /><span><Icon name="check" />TikTok · {post.tiktokPostId}</span></>)}
                 </div>
               </div>
               <div className="post-actions">

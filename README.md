@@ -1,4 +1,4 @@
-# plantok
+# Publish My Vidéo
 
 Application SaaS de préparation et de programmation de vidéos TikTok. Frontend Next.js 16 / React 19, API serveur Node, PostgreSQL, stockage privé compatible S3 et worker autonome.
 
