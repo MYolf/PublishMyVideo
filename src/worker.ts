@@ -90,7 +90,7 @@ async function publish(post: DuePost) {
   }
 
   const appUrl = process.env.APP_URL;
-  if (!appUrl || new URL(appUrl).protocol !== "https:") throw new Error("APP_URL must be an HTTPS URL for TikTok media delivery");
+  if (!appUrl || new URL(appUrl).protocol !== "https:") throw new Error("APP_URL doit être le domaine HTTPS public de l’application (ex. https://votre-site.vercel.app) : TikTok récupère la vidéo depuis cette URL.");
   const expiresAt = Date.now() + 60 * 60 * 1000;
   const mediaUrl = new URL(`/api/tiktok/media/${post.id}`, appUrl);
   mediaUrl.searchParams.set("exp", String(expiresAt));
