@@ -1,13 +1,13 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getBucket, getStorage } from "@/lib/storage";
 
-// TikTok's Content Posting API officially supports H.264 (recommended), H.265, VP8 and VP9.
-// Files outside this list (typically AV1 exports) can pass ingestion and even play, but
-// TikTok then fails to extract a proper cover frame, leaving broken thumbnails on the
-// creator profile. We validate the real codec of the uploaded bytes before scheduling.
+// TikTok ingests several codecs (H.264, H.265, VP8/VP9), but its cover/thumbnail
+// extraction is only dependable on standard 8-bit H.264: sources like HEVC (iPhone HDR
+// exports), VP9 or AV1 can publish fine yet come out with broken or missing profile
+// covers. Only MP4 files whose real video track is H.264 (avc1/avc3) pass through
+// untouched; everything else is routed to the worker's H.264 conversion before scheduling.
 
-const MP4_VIDEO_CODECS = new Set(["avc1", "avc3", "hvc1", "hev1"]);
-const WEBM_VIDEO_CODECS = new Set(["V_VP8", "V_VP9"]);
+const MP4_VIDEO_CODECS = new Set(["avc1", "avc3"]);
 const CONTAINER_BOXES = new Set(["moov", "trak", "mdia", "minf", "stbl"]);
 
 async function fetchChunk(key: string, start: number, end: number) {
@@ -122,7 +122,6 @@ export async function detectVideoCodec(key: string, mimeType: string, sizeBytes:
 export async function ensureTikTokCompatibleVideo(key: string, mimeType: string, sizeBytes: number) {
   const codec = await detectVideoCodec(key, mimeType, sizeBytes);
   if (!codec) throw new Error("VIDEO_CODEC_UNREADABLE");
-  const allowed = mimeType === "video/webm" ? WEBM_VIDEO_CODECS : MP4_VIDEO_CODECS;
-  if (!allowed.has(codec)) throw new Error(`UNSUPPORTED_VIDEO_CODEC:${codec}`);
+  if (!MP4_VIDEO_CODECS.has(codec)) throw new Error(`UNSUPPORTED_VIDEO_CODEC:${codec}`);
   return codec;
 }

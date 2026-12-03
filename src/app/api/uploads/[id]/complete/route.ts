@@ -23,9 +23,9 @@ export async function POST(request: Request, context: RouteContext<"/api/uploads
     try {
       await ensureTikTokCompatibleVideo(upload.object_key, upload.mime_type, Number(remote.ContentLength));
     } catch (error) {
-      // TikTok documents H.264/H.265/VP8/VP9 only, and its thumbnail pipeline breaks on
-      // other codecs (e.g. AV1). Instead of rejecting the user's file, queue it for
-      // automatic conversion to H.264 by the worker; the client polls until it is ready.
+      // Only standard H.264 keeps TikTok's cover extraction reliable; HEVC (iPhone HDR),
+      // VP9 and AV1 can publish yet produce broken or missing profile thumbnails. Instead
+      // of rejecting the file, queue it for automatic conversion to H.264 by the worker.
       if (error instanceof Error && (error.message.startsWith("UNSUPPORTED_VIDEO_CODEC:") || error.message === "VIDEO_CODEC_UNREADABLE")) {
         needsConversion = true;
       } else {

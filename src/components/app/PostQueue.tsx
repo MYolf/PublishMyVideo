@@ -18,6 +18,9 @@ type Props = {
 };
 
 export function PostQueue({ posts, activeCount, onEdit, onRemove, onRetry }: Props) {
+  // Published and cancelled posts are finished: their media is already deleted server-side,
+  // so only entries that still need attention stay in the "À venir" list.
+  const queuePosts = posts.filter(post => post.status !== "published" && post.status !== "cancelled");
   return (
     <section className="queue-section">
       <div className="queue-heading">
@@ -27,9 +30,9 @@ export function PostQueue({ posts, activeCount, onEdit, onRemove, onRetry }: Pro
         </div>
         <div className="queue-caption">Les prochaines, en premier <Icon name="sort" /></div>
       </div>
-      {posts.length ? (
+      {queuePosts.length ? (
         <div className="post-list">
-          {posts.map((post, index) => (
+          {queuePosts.map((post, index) => (
             <article className="post-card" key={post.id}>
               <div className="post-thumb">
                 <div className="thumb-gradient" />

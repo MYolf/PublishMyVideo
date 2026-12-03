@@ -106,6 +106,20 @@ export default function App() {
     return () => { if (preview) URL.revokeObjectURL(preview); };
   }, [preview]);
 
+  // The worker advances publication states server-side while the page stays open, so the
+  // queue is refreshed periodically and published entries disappear without a reload.
+  useEffect(() => {
+    if (!user) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      void fetch("/api/posts", { cache: "no-store" })
+        .then(response => { if (response.ok) return response.json(); return null; })
+        .then(data => { if (data?.posts) setPosts(data.posts); })
+        .catch(() => undefined);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [user]);
+
   function chooseFile(next: File | undefined) {
     if (!next) return;
     if (!["video/mp4", "video/webm", "video/quicktime"].includes(next.type)) {
