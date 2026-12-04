@@ -30,8 +30,8 @@ async function processTranscoding() {
   try {
     console.info("Converting media to TikTok-compatible H.264", { uploadId: job.id });
     const result = await transcodeToTikTokH264(job.object_key);
-    await db`UPDATE media_upload SET status = 'ready', mime_type = ${result.mimeType}, file_size_bytes = ${result.sizeBytes} WHERE id = ${job.id} AND status = 'transcoding'`;
-    console.info("Media conversion complete", { uploadId: job.id, bytes: result.sizeBytes });
+    await db`UPDATE media_upload SET status = 'ready', mime_type = ${result.mimeType}, file_size_bytes = ${result.sizeBytes}${result.durationMs !== null ? db`, duration_seconds = ${result.durationMs / 1000}` : db``} WHERE id = ${job.id} AND status = 'transcoding'`;
+    console.info("Media conversion complete", { uploadId: job.id, bytes: result.sizeBytes, durationMs: result.durationMs });
   } catch (error) {
     console.error("Media conversion failed", { uploadId: job.id, reason: error instanceof Error ? error.message : "unknown" });
     await db`UPDATE media_upload SET status = 'deleted' WHERE id = ${job.id} AND status = 'transcoding'`;

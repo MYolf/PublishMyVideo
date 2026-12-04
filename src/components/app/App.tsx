@@ -200,10 +200,10 @@ export default function App() {
         }
         const completeResult = await complete.json().catch(() => ({}) as { transcoding?: boolean });
         if (completeResult.transcoding) {
-          // The uploaded codec is not supported by TikTok (e.g. AV1): the worker is
-          // converting the file to H.264 so the profile thumbnail renders correctly.
-          setNotice("Conversion de votre vidéo au format TikTok (H.264)…");
-          const outcome = await waitForUploadReady(upload.uploadId, 100, 3000);
+          // Every upload is normalized by the worker to TikTok's safest profile before it
+          // can be scheduled; wait for the conversion to finish here.
+          setNotice("Préparation de votre vidéo pour TikTok…");
+          const outcome = await waitForUploadReady(upload.uploadId, 200, 3000);
           if (outcome === "timeout") throw new Error("La conversion de la vidéo prend trop de temps. Vérifiez que le worker de publication (npm run worker) est bien lancé, puis réessayez.");
           if (outcome !== "ready") throw new Error("La conversion automatique de votre vidéo a échoué. Essayez un fichier MP4 H.264 ou réessayez plus tard.");
         }

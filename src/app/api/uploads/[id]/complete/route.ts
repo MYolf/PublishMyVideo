@@ -2,7 +2,6 @@ import { getUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { jsonError, sameOrigin } from "@/lib/http";
 import { headObject } from "@/lib/storage";
-import { ensureTikTokCompatibleVideo } from "@/lib/video-inspect";
 
 
 export async function POST(request: Request, context: RouteContext<"/api/uploads/[id]/complete">) {
@@ -19,24 +18,13 @@ export async function POST(request: Request, context: RouteContext<"/api/uploads
     if (Number(remote.ContentLength) !== Number(upload.file_size_bytes) || remote.ContentType !== upload.mime_type) {
       return Response.json({ error: "UPLOADED_FILE_MISMATCH" }, { status: 422 });
     }
-    let needsConversion = false;
-    try {
-      await ensureTikTokCompatibleVideo(upload.object_key, upload.mime_type, Number(remote.ContentLength));
-    } catch (error) {
-      // Only standard H.264 keeps TikTok's cover extraction reliable; HEVC (iPhone HDR),
-      // VP9 and AV1 can publish yet produce broken or missing profile thumbnails. Instead
-      // of rejecting the file, queue it for automatic conversion to H.264 by the worker.
-      if (error instanceof Error && (error.message.startsWith("UNSUPPORTED_VIDEO_CODEC:") || error.message === "VIDEO_CODEC_UNREADABLE")) {
-        needsConversion = true;
-      } else {
-        throw error;
-      }
-    }
-    if (needsConversion) {
-      await db`UPDATE media_upload SET status = 'transcoding' WHERE id = ${id} AND user_id = ${user.id} AND status = 'uploading'`;
-      return Response.json({ ok: true, transcoding: true }, { headers: { "cache-control": "no-store" } });
-    }
-    await db`UPDATE media_upload SET status = 'ready' WHERE id = ${id} AND user_id = ${user.id} AND status = 'uploading'`;
-    return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+    // Every upload is normalized to the same safe profile (MP4 / H.264 8-bit yuv420p /
+    // faststart) by the worker before it can be scheduled. Videos produced by download
+    // and AI-avatar tools carry codecs and container quirks (AV1, HEVC, 10-bit, 4:2:2,
+    // cover-art tracks) on which TikTok's cover extraction breaks — the gray-thumbnail
+    // failure — and codec sniffing cannot rule them all out. The client polls until the
+    // conversion is done.
+    await db`UPDATE media_upload SET status = 'transcoding' WHERE id = ${id} AND user_id = ${user.id} AND status = 'uploading'`;
+    return Response.json({ ok: true, transcoding: true }, { headers: { "cache-control": "no-store" } });
   } catch (error) { return jsonError(error); }
 }
