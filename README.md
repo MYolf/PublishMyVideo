@@ -21,7 +21,7 @@ Les intégrations réelles restent inactives tant que les comptes et secrets req
 
 1. Une base PostgreSQL, par exemple Neon. Utiliser un endpoint accessible au runtime Node du site et du worker.
 2. Un bucket privé Cloudflare R2 ou S3, avec endpoint S3, bucket, clé et secret. Ne pas rendre le bucket public.
-3. Un nom de domaine HTTPS dont tu contrôles la propriété. TikTok exige que le domaine ou préfixe qui fournit les vidéos soit vérifié dans TikTok Developer. `APP_URL` doit pointer sur ce domaine.
+3. Un nom de domaine HTTPS pour `APP_URL` (requis par l’OAuth TikTok pour les callbacks). La publication envoie la vidéo à TikTok en `FILE_UPLOAD` depuis le worker ; la vérification d’un préfixe d’URL n’est nécessaire que si tu repasses en `PULL_FROM_URL`.
 4. Une application Google OAuth Web et une application TikTok Developer. Ajouter les produits Login Kit et Content Posting API, les redirect URI et scopes demandés.
 5. Pour publier publiquement, l’application TikTok doit être approuvée puis auditée par TikTok. Jusqu’à l’audit, ce code limite les envois à `SELF_ONLY` et applique le plafond officiel de cinq créateurs distincts par fenêtre de 24 h.
 
@@ -38,7 +38,7 @@ Enregistrer ces redirect URI exactes auprès des fournisseurs :
 - Google : `{APP_URL}/api/auth/callback/google`
 - TikTok Login Kit : `{APP_URL}/api/auth/callback/tiktok`
 
-La configuration CORS du bucket doit autoriser l’origine `APP_URL`, la méthode `PUT` et l’en-tête `Content-Type`. Garder le bucket privé ; l’API transmet le fichier à TikTok depuis une URL courte et signée de l’application.
+La configuration CORS du bucket doit autoriser l’origine `APP_URL`, la méthode `PUT` et l’en-tête `Content-Type`. Garder le bucket privé ; le worker télécharge le fichier depuis le stockage et le transmet directement à TikTok en `FILE_UPLOAD` (morçaux séquentiels de 64 Mo maximum).
 
 Appliquer le schéma et lancer l’application :
 

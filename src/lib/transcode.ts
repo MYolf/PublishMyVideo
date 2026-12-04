@@ -27,7 +27,7 @@ function runFfmpeg(inputPath: string, outputPath: string) {
     "-map", "0:v:0", "-map", "0:a?",
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
     "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-    "-movflags", "+faststart",
+    "-movflags", "+faststart", "-avoid_negative_ts", "make_zero",
     "-c:a", "aac", "-b:a", "160k",
     "-map_metadata", "-1", "-map_chapters", "-1",
     "-y", outputPath,

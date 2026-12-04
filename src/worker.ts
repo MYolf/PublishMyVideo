@@ -1,7 +1,12 @@
 import { loadEnvConfig } from "@next/env";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, open, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pipeline } from "node:stream/promises";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getDb } from "@/lib/db";
-import { deleteObject } from "@/lib/storage";
-import { signMediaGrant } from "@/lib/security";
+import { deleteObject, getBucket, getStorage, headObject } from "@/lib/storage";
 import { freshTikTokToken, queryCreatorInfo, queryPublishStatus } from "@/lib/tiktok";
 import { transcodeToTikTokH264 } from "@/lib/transcode";
 
@@ -89,12 +94,17 @@ async function publish(post: DuePost) {
     }
   }
 
-  const appUrl = process.env.APP_URL;
-  if (!appUrl || new URL(appUrl).protocol !== "https:") throw new Error("APP_URL doit être le domaine HTTPS public de l’application (ex. https://votre-site.vercel.app) : TikTok récupère la vidéo depuis cette URL.");
-  const expiresAt = Date.now() + 60 * 60 * 1000;
-  const mediaUrl = new URL(`/api/tiktok/media/${post.id}`, appUrl);
-  mediaUrl.searchParams.set("exp", String(expiresAt));
-  mediaUrl.searchParams.set("sig", signMediaGrant(post.id, post.file_key, expiresAt));
+  // TikTok's cover/thumbnail pipeline is dependable with FILE_UPLOAD (the documented
+  // pairing for video_cover_timestamp_ms); PULL_FROM_URL often comes out with a gray
+  // or missing profile cover. The worker therefore streams the bytes to TikTok itself.
+  const remote = await headObject(post.file_key);
+  const videoSize = Number(remote.ContentLength);
+  if (!Number.isFinite(videoSize) || videoSize <= 0) throw new Error("La vidéo n’est plus disponible dans le stockage privé");
+  const megabyte = 1024 * 1024;
+  // TikTok chunk rules: one whole request below 5 MB; otherwise chunks of at most 64 MB
+  // (the last one absorbing the trailing bytes), uploaded sequentially.
+  const chunkSize = videoSize < 5 * megabyte ? videoSize : Math.min(64 * megabyte, videoSize);
+  const totalChunks = Math.ceil(videoSize / chunkSize);
   let initResponse: Response;
   try { initResponse = await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
     method: "POST",
@@ -111,17 +121,59 @@ async function publish(post: DuePost) {
         is_aigc: post.is_aigc,
         video_cover_timestamp_ms: Math.max(0, Math.min(post.video_cover_timestamp_ms, Math.max(0, Math.floor(post.duration_seconds * 1000) - 1))),
       },
-      source_info: { source: "PULL_FROM_URL", video_url: mediaUrl.toString() },
+      source_info: { source: "FILE_UPLOAD", video_size: videoSize, chunk_size: chunkSize, total_chunk_count: totalChunks },
     }),
     cache: "no-store", signal: AbortSignal.timeout(30_000),
   }); } catch { throw new Error("INIT_OUTCOME_UNKNOWN: TikTok did not return a confirmation. Automatic retry stopped to prevent a duplicate."); }
   const init = await initResponse.json() as { data?: { publish_id?: string; upload_url?: string }; error?: { code?: string; message?: string } };
   if (initResponse.status >= 500) throw new Error("INIT_OUTCOME_UNKNOWN: TikTok did not return a confirmation. Automatic retry stopped to prevent a duplicate.");
-  if (!initResponse.ok || init.error?.code !== "ok" || !init.data?.publish_id) throw new Error(`TikTok initialization failed (${init.error?.code || initResponse.status})`);
+  if (!initResponse.ok || init.error?.code !== "ok" || !init.data?.publish_id || !init.data.upload_url) throw new Error(`TikTok initialization failed (${init.error?.code || initResponse.status})`);
   post.publish_id = init.data.publish_id;
   await db`UPDATE scheduled_post SET publish_id = ${post.publish_id}, updated_at = now() WHERE id = ${post.id} AND status = 'publishing'`;
+  await db`INSERT INTO publication_history (post_id, event, detail) VALUES (${post.id}, 'tiktok_media_requested', ${db.json({ publishId: post.publish_id, transport: "FILE_UPLOAD", chunks: totalChunks })})`;
+
+  // Download the private object locally, then PUT the chunks sequentially. A failure
+  // here means TikTok never received the media: the post goes straight back to a
+  // user-retryable failure instead of waiting on a status that will never arrive.
+  const directory = await mkdtemp(path.join(tmpdir(), "pmv-upload-"));
+  const filePath = path.join(directory, "video.bin");
+  try {
+    const object = await getStorage().send(new GetObjectCommand({ Bucket: getBucket(), Key: post.file_key }));
+    if (!object.Body) throw new Error("STORAGE_OBJECT_MISSING");
+    await pipeline(object.Body as unknown as NodeJS.ReadableStream, createWriteStream(filePath));
+    const file = await open(filePath, "r");
+    try {
+      for (let index = 0; index < totalChunks; index++) {
+        const first = index * chunkSize;
+        const last = Math.min(videoSize, first + chunkSize) - 1;
+        const length = last - first + 1;
+        const buffer = Buffer.alloc(length);
+        await file.read(buffer, 0, length, first);
+        const response = await fetch(init.data.upload_url, {
+          method: "PUT",
+          headers: { "content-type": post.mime_type || "video/mp4", "content-length": String(length), "content-range": `bytes ${first}-${last}/${videoSize}` },
+          body: buffer, cache: "no-store", signal: AbortSignal.timeout(300_000),
+        });
+        if (response.status !== 201 && response.status !== 206 && response.status !== 200) {
+          const detail = await response.text().catch(() => "");
+          throw new Error(`TikTok upload failed (chunk ${index + 1}/${totalChunks}, HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ""})`);
+        }
+        // Long uploads must not look stale to recoverStale while chunks are in flight.
+        await db`UPDATE scheduled_post SET updated_at = now() WHERE id = ${post.id}`;
+      }
+    } finally { await file.close(); }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "TikTok upload failed";
+    console.error("Scheduled post upload failed", { postId: post.id, reason });
+    await db`UPDATE scheduled_post SET status = 'failed', last_error = ${reason.slice(0, 500)}, failure_expires_at = now() + interval '30 days', retry_allowed = true, updated_at = now() WHERE id = ${post.id} AND status = 'publishing'`;
+    await db`INSERT INTO publication_history (post_id, event, detail) VALUES (${post.id}, 'failed', ${db.json({ message: reason.slice(0, 500) })})`;
+    return;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+
   await db`UPDATE scheduled_post SET status = 'processing', updated_at = now(), last_error = null WHERE id = ${post.id} AND status = 'publishing'`;
-  await db`INSERT INTO publication_history (post_id, event, detail) VALUES (${post.id}, 'tiktok_media_requested', ${db.json({ publishId: post.publish_id })})`;
+  await db`INSERT INTO publication_history (post_id, event) VALUES (${post.id}, 'tiktok_media_uploaded')`;
 }
 
 async function reserveUnauditedCreator(openId: string): Promise<Date | null> {
