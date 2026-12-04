@@ -12,12 +12,14 @@ function formatSize(bytes: number) {
 type Props = {
   posts: Post[];
   activeCount: number;
+  refreshing: boolean;
+  onRefresh: () => void;
   onEdit: (post: Post) => void;
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
 };
 
-export function PostQueue({ posts, activeCount, onEdit, onRemove, onRetry }: Props) {
+export function PostQueue({ posts, activeCount, refreshing, onRefresh, onEdit, onRemove, onRetry }: Props) {
   // Published and cancelled posts are finished: their media is already deleted server-side,
   // so only entries that still need attention stay in the "À venir" list.
   const queuePosts = posts.filter(post => post.status !== "published" && post.status !== "cancelled");
@@ -28,7 +30,16 @@ export function PostQueue({ posts, activeCount, onEdit, onRemove, onRetry }: Pro
           <div className="eyebrow"><span className="eyebrow-line" />VOTRE FILE D’ATTENTE</div>
           <h2>À venir <span className="count-pill">{activeCount} / 6</span></h2>
         </div>
-        <div className="queue-caption">Les prochaines, en premier <Icon name="sort" /></div>
+        <div className="queue-tools">
+          <div className="queue-caption">Les prochaines, en premier <Icon name="sort" /></div>
+          <button
+            type="button"
+            className={`refresh-button${refreshing ? " is-refreshing" : ""}`}
+            onClick={onRefresh}
+            aria-label="Actualiser la file d’attente"
+            title="Actualiser"
+          ><Icon name="retry" /></button>
+        </div>
       </div>
       {queuePosts.length ? (
         <div className="post-list">

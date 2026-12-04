@@ -49,6 +49,7 @@ export default function App() {
   const [loadingSession, setLoadingSession] = useState(true);
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [uploadStage, setUploadStage] = useState<"idle" | "uploading" | "preparing">("idle");
   const [uploadProgress, setUploadProgress] = useState(0);
   const [file, setFile] = useState<File | null>(null);
@@ -121,16 +122,28 @@ export default function App() {
     return () => { if (preview) URL.revokeObjectURL(preview); };
   }, [preview]);
 
+  async function refreshPosts() {
+    try {
+      const response = await fetch("/api/posts", { cache: "no-store" });
+      if (response.ok) setPosts((await response.json()).posts);
+    } catch { /* transient network errors keep the current list */ }
+  }
+
+  async function refreshQueue() {
+    setRefreshing(true);
+    await refreshPosts();
+    // Keep the spin visible long enough to register, even on a fast response.
+    await new Promise(resolve => window.setTimeout(resolve, 450));
+    setRefreshing(false);
+  }
+
   // The worker advances publication states server-side while the page stays open, so the
   // queue is refreshed periodically and published entries disappear without a reload.
   useEffect(() => {
     if (!user) return;
     const timer = window.setInterval(() => {
       if (document.hidden) return;
-      void fetch("/api/posts", { cache: "no-store" })
-        .then(response => { if (response.ok) return response.json(); return null; })
-        .then(data => { if (data?.posts) setPosts(data.posts); })
-        .catch(() => undefined);
+      void refreshPosts();
     }, 15000);
     return () => window.clearInterval(timer);
   }, [user]);
@@ -448,6 +461,8 @@ export default function App() {
       <PostQueue
         posts={posts}
         activeCount={activeCount}
+        refreshing={refreshing}
+        onRefresh={() => void refreshQueue()}
         onEdit={editPost}
         onRemove={id => void removePost(id)}
         onRetry={id => void retryPost(id)}
