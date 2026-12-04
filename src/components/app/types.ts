@@ -3,6 +3,7 @@ export type Post = {
   title: string;
   caption: string;
   scheduledAt: string;
+  publishedAt: string | null;
   fileName: string;
   size: number;
   status: string;
