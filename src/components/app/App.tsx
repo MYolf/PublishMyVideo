@@ -27,6 +27,19 @@ async function waitForUploadReady(id: string, maxAttempts: number, intervalMs: n
   return "timeout";
 }
 
+// XMLHttpRequest (not fetch) is required to report real upload progress to the user.
+function putWithProgress(url: string, headers: Record<string, string>, body: File, onProgress: (percent: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("PUT", url);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+    request.upload.onprogress = event => { if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100)); };
+    request.onload = () => { if (request.status >= 200 && request.status < 300) resolve(); else reject(new Error(`UPLOAD_HTTP_${request.status}`)); };
+    request.onerror = () => reject(new Error("UPLOAD_NETWORK"));
+    request.send(body);
+  });
+}
+
 export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -36,6 +49,8 @@ export default function App() {
   const [loadingSession, setLoadingSession] = useState(true);
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploadStage, setUploadStage] = useState<"idle" | "uploading" | "preparing">("idle");
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [durationSeconds, setDurationSeconds] = useState(0);
@@ -190,8 +205,14 @@ export default function App() {
         });
         const upload = await presign.json();
         if (!presign.ok) throw new Error(upload.message || (upload.error === "SERVICE_NOT_CONFIGURED" ? "Le stockage vidéo n’est pas encore configuré." : "Impossible de préparer le téléversement."));
-        const transfer = await fetch(upload.url, { method: "PUT", headers: upload.headers, body: file });
-        if (!transfer.ok) throw new Error("Le téléversement vidéo a échoué. Réessayez.");
+        setUploadStage("uploading");
+        setUploadProgress(0);
+        try {
+          await putWithProgress(upload.url, upload.headers as Record<string, string>, file!, percent => setUploadProgress(percent));
+        } catch {
+          throw new Error("Le téléversement vidéo a échoué. Vérifiez votre connexion et réessayez.");
+        }
+        setUploadStage("preparing");
         const complete = await fetch(`/api/uploads/${upload.uploadId}/complete`, { method: "POST" });
         if (!complete.ok) {
           const result = await complete.json().catch(() => null as { error?: string } | null);
@@ -201,8 +222,7 @@ export default function App() {
         const completeResult = await complete.json().catch(() => ({}) as { transcoding?: boolean });
         if (completeResult.transcoding) {
           // Every upload is normalized by the worker to TikTok's safest profile before it
-          // can be scheduled; wait for the conversion to finish here.
-          setNotice("Préparation de votre vidéo pour TikTok…");
+          // can be scheduled; the progress bar below the dropzone tracks this stage.
           const outcome = await waitForUploadReady(upload.uploadId, 200, 3000);
           if (outcome === "timeout") throw new Error("La conversion de la vidéo prend trop de temps. Vérifiez que le worker de publication (npm run worker) est bien lancé, puis réessayez.");
           if (outcome !== "ready") throw new Error("La conversion automatique de votre vidéo a échoué. Essayez un fichier MP4 H.264 ou réessayez plus tard.");
@@ -273,6 +293,8 @@ export default function App() {
       setError(reason instanceof Error ? reason.message : "Une erreur est survenue. Réessayez.");
     } finally {
       setSaving(false);
+      setUploadStage("idle");
+      setUploadProgress(0);
     }
   }
 
@@ -383,6 +405,8 @@ export default function App() {
         preview={preview}
         durationSeconds={durationSeconds}
         coverTimestampMs={coverTimestampMs}
+        uploadStage={uploadStage}
+        uploadProgress={uploadProgress}
         fileInputRef={fileInput}
         onFileChange={onFileChange}
         onDrop={onDrop}

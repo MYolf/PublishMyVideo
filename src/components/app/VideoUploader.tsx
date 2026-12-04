@@ -1,4 +1,4 @@
-import { useRef, type ChangeEventHandler, type DragEventHandler, type RefObject } from "react";
+import { useRef, useState, type ChangeEventHandler, type DragEvent, type DragEventHandler, type RefObject } from "react";
 import { Icon } from "@/components/app/Icon";
 
 type Props = {
@@ -7,6 +7,8 @@ type Props = {
   preview: string;
   durationSeconds: number;
   coverTimestampMs: number;
+  uploadStage: "idle" | "uploading" | "preparing";
+  uploadProgress: number;
   onFileChange: ChangeEventHandler<HTMLInputElement>;
   onDrop: DragEventHandler<HTMLDivElement>;
   onRemove: () => void;
@@ -14,12 +16,27 @@ type Props = {
   onCoverTimestampChange: (timestamp: number) => void;
 };
 
+function formatSize(bytes: number) {
+  return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+}
+
+function formatDuration(seconds: number) {
+  if (seconds >= 60) {
+    const minutes = Math.floor(seconds / 60);
+    const rest = Math.round(seconds % 60);
+    return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
+  }
+  return `${Math.round(seconds * 10) / 10} s`;
+}
+
 export function VideoUploader({
   fileInputRef,
   file,
   preview,
   durationSeconds,
   coverTimestampMs,
+  uploadStage,
+  uploadProgress,
   onFileChange,
   onDrop,
   onRemove,
@@ -27,19 +44,49 @@ export function VideoUploader({
   onCoverTimestampChange,
 }: Props) {
   const previewVideo = useRef<HTMLVideoElement>(null);
+  // Nested dragleave events fire while crossing children; a counter keeps the
+  // highlight stable until the pointer truly leaves the zone.
+  const dragDepth = useRef(0);
+  const [dragging, setDragging] = useState(false);
   const coverMaxMs = Math.max(0, Math.floor(durationSeconds * 1000) - 1);
+  const busy = uploadStage !== "idle";
+
+  function handleDragEnter(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDragging(true);
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragging(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    dragDepth.current = 0;
+    setDragging(false);
+    onDrop(event);
+  }
+
+  function openPicker() {
+    if (!busy) fileInputRef.current?.click();
+  }
 
   return (
     <div className="upload-column">
       <input ref={fileInputRef} className="visually-hidden" type="file" accept="video/*" onChange={onFileChange} />
       <div
-        className={`upload-zone ${file ? "has-file" : ""}`}
+        className={`upload-zone ${file ? "has-file" : ""} ${dragging ? "is-dragging" : ""} ${busy ? "is-busy" : ""}`}
         onDragOver={event => event.preventDefault()}
-        onDrop={onDrop}
-        onClick={() => fileInputRef.current?.click()}
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        onClick={openPicker}
         role="button"
         tabIndex={0}
-        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") fileInputRef.current?.click(); }}
+        aria-disabled={busy}
+        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") openPicker(); }}
       >
         {preview ? (
           <>
@@ -52,19 +99,40 @@ export function VideoUploader({
               onClick={event => event.stopPropagation()}
             />
             <div className="file-meta">
-              <span>{file?.name}{durationSeconds > 0 ? ` · ${Math.round(durationSeconds)} s` : ""}</span>
-              <button type="button" className="remove-file" onClick={event => { event.stopPropagation(); onRemove(); }}>Retirer</button>
+              <span className="file-name" title={file?.name}>{file?.name}</span>
+              <div className="file-row">
+                <span className="file-badge">{formatSize(file?.size ?? 0)}</span>
+                {durationSeconds > 0 && <span className="file-badge">{formatDuration(durationSeconds)}</span>}
+                <span className="file-actions">
+                  <button type="button" className="file-action" onClick={event => { event.stopPropagation(); openPicker(); }}>Changer</button>
+                  <button type="button" className="file-action file-action--danger" onClick={event => { event.stopPropagation(); onRemove(); }}>Retirer</button>
+                </span>
+              </div>
             </div>
           </>
         ) : (
           <>
             <div className="upload-icon"><Icon name="upload" /></div>
-            <strong>Glissez votre vidéo ici</strong>
+            <strong>{dragging ? "Déposez votre vidéo ici" : "Glissez votre vidéo ici"}</strong>
             <span>ou <span className="text-accent">parcourez vos fichiers</span></span>
-            <small>MP4, WebM ou MOV · 500 Mo maximum</small>
+            <small>MP4, WebM ou MOV · 500 Mo maximum · prêt pour TikTok</small>
           </>
         )}
       </div>
+      {busy && (
+        <div className="upload-progress" role="status" aria-live="polite">
+          <div className="progress-head">
+            <span>{uploadStage === "uploading" ? "Téléversement de votre vidéo…" : "Préparation pour TikTok · conversion H.264…"}</span>
+            {uploadStage === "uploading" && <span className="progress-pct">{uploadProgress} %</span>}
+          </div>
+          <div className="progress-track">
+            <div
+              className={`progress-fill${uploadStage === "preparing" ? " progress-fill--indeterminate" : ""}`}
+              style={uploadStage === "uploading" ? { width: `${uploadProgress}%` } : undefined}
+            />
+          </div>
+        </div>
+      )}
       {file && durationSeconds > 0 && (
         <div className="cover-picker">
           <label className="field-label" htmlFor="cover-timestamp">

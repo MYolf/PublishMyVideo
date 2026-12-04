@@ -15,6 +15,8 @@ type Props = {
   preview: string;
   durationSeconds: number;
   coverTimestampMs: number;
+  uploadStage: "idle" | "uploading" | "preparing";
+  uploadProgress: number;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onFileChange: ChangeEventHandler<HTMLInputElement>;
   onDrop: DragEventHandler<HTMLDivElement>;
@@ -62,6 +64,8 @@ export function ComposerForm(props: Props) {
           preview={props.preview}
           durationSeconds={props.durationSeconds}
           coverTimestampMs={props.coverTimestampMs}
+          uploadStage={props.uploadStage}
+          uploadProgress={props.uploadProgress}
           onFileChange={props.onFileChange}
           onDrop={props.onDrop}
           onRemove={props.onRemoveFile}
