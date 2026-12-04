@@ -346,6 +346,28 @@ export default function App() {
     window.setTimeout(() => setNotice(""), 4500);
   }
 
+  // Removes published posts from the in-app history; the TikTok posts themselves stay online.
+  async function deletePublished(ids: string[]): Promise<boolean> {
+    if (!ids.length) return false;
+    const message = ids.length === 1
+      ? "Supprimer cette publication de l’historique ? Elle restera en ligne sur TikTok."
+      : `Supprimer ${ids.length} publications de l’historique ? Elles resteront en ligne sur TikTok.`;
+    if (!window.confirm(message)) return false;
+    const response = await fetch("/api/posts/bulk-delete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+    if (!response.ok) {
+      setError("Impossible de supprimer ces publications. Réessayez.");
+      return false;
+    }
+    setPosts(current => current.filter(post => !ids.includes(post.id)));
+    setNotice(ids.length === 1 ? "Publication supprimée de l’historique." : `${ids.length} publications supprimées de l’historique.`);
+    window.setTimeout(() => setNotice(""), 4500);
+    return true;
+  }
+
   async function disconnectTikTok() {
     if (!window.confirm("Déconnecter TikTok ? Les publications en attente seront annulées.")) return;
     const response = await fetch("/api/tiktok/disconnect", { method: "POST" });
@@ -463,6 +485,7 @@ export default function App() {
         activeCount={activeCount}
         refreshing={refreshing}
         onRefresh={() => void refreshQueue()}
+        onDeletePublished={deletePublished}
         onEdit={editPost}
         onRemove={id => void removePost(id)}
         onRetry={id => void retryPost(id)}

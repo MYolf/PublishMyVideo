@@ -202,6 +202,15 @@ button{cursor:pointer}
 .post-card--published{min-height:100px}
 .post-card--published .thumb-gradient{opacity:.85}
 .published-more{margin-top:12px;color:var(--faint-text);font-size:12.5px;text-align:center}
+.published-note{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:var(--faint-text);font-size:12.5px;line-height:1.45}
+.published-note svg{width:15px;height:15px;flex-shrink:0}
+.bulk-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.bulk-select{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;color:var(--body-text);cursor:pointer;user-select:none}
+.bulk-select input{accent-color:var(--red);width:16px;height:16px;margin:0;cursor:pointer}
+.bulk-delete{height:38px;padding:0 16px;border:0;border-radius:10px;background:var(--bad);color:#fff;font-size:13.5px;font-weight:650;transition:.15s}
+.bulk-delete:hover:not(:disabled){background:#8f1d14}
+.bulk-delete:disabled{opacity:.4;cursor:not-allowed}
+.post-check{accent-color:var(--red);width:18px;height:18px;margin:0;cursor:pointer}
 .empty-state{min-height:170px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;border:1.5px dashed var(--line-strong);border-radius:var(--r-md);background:rgba(255,255,255,.6);text-align:center}
 .empty-icon{display:grid;place-items:center;width:44px;height:44px;background:var(--info-soft);border-radius:13px;color:var(--muted-text);margin-bottom:2px}
 .empty-icon svg{width:20px;height:20px}
@@ -337,3 +346,4 @@ button{cursor:pointer}
     @apply bg-background text-foreground;}
   html {
     @apply font-sans;}}
+

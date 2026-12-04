@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Icon } from "@/components/app/Icon";
 import type { Post } from "@/components/app/types";
 
@@ -23,12 +24,13 @@ type Props = {
   activeCount: number;
   refreshing: boolean;
   onRefresh: () => void;
+  onDeletePublished: (ids: string[]) => Promise<boolean>;
   onEdit: (post: Post) => void;
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
 };
 
-export function PostQueue({ posts, activeCount, refreshing, onRefresh, onEdit, onRemove, onRetry }: Props) {
+export function PostQueue({ posts, activeCount, refreshing, onRefresh, onDeletePublished, onEdit, onRemove, onRetry }: Props) {
   // "À venir" keeps only entries that still need attention; published ones move to the
   // history section below and cancelled ones stay hidden entirely.
   const queuePosts = posts.filter(post => ACTIVE_STATUSES.includes(post.status));
@@ -37,6 +39,21 @@ export function PostQueue({ posts, activeCount, refreshing, onRefresh, onEdit, o
     .sort((a, b) => new Date(b.publishedAt ?? b.scheduledAt).getTime() - new Date(a.publishedAt ?? a.scheduledAt).getTime());
   const shownPublished = published.slice(0, PUBLISHED_SHOWN);
   const hiddenPublished = published.length - shownPublished.length;
+  const [selected, setSelected] = useState<string[]>([]);
+  const selectedIds = shownPublished.filter(post => selected.includes(post.id)).map(post => post.id);
+  const allSelected = shownPublished.length > 0 && selectedIds.length === shownPublished.length;
+
+  function toggleSelected(id: string) {
+    setSelected(current => (current.includes(id) ? current.filter(value => value !== id) : [...current, id]));
+  }
+
+  function toggleAll() {
+    setSelected(allSelected ? [] : shownPublished.map(post => post.id));
+  }
+
+  async function deleteSelection() {
+    if (await onDeletePublished(selectedIds)) setSelected([]);
+  }
 
   return (
     <>
@@ -109,6 +126,19 @@ export function PostQueue({ posts, activeCount, refreshing, onRefresh, onEdit, o
             </div>
             <div className="queue-caption">Vos dernières vidéos en ligne</div>
           </div>
+          <div className="published-note"><Icon name="info" />Supprimer ici n’efface pas les vidéos sur TikTok — seul l’historique de l’application est retiré.</div>
+          <div className="bulk-bar">
+            <label className="bulk-select">
+              <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Tout sélectionner" />
+              Tout sélectionner
+            </label>
+            <button
+              type="button"
+              className="bulk-delete"
+              disabled={selectedIds.length === 0}
+              onClick={() => void deleteSelection()}
+            >Supprimer ({selectedIds.length})</button>
+          </div>
           <div className="post-list">
             {shownPublished.map(post => (
               <article className="post-card post-card--published" key={post.id}>
@@ -126,6 +156,17 @@ export function PostQueue({ posts, activeCount, refreshing, onRefresh, onEdit, o
                     <span><Icon name="check" />Publié le {formatDate(post.publishedAt ?? post.scheduledAt)}</span>
                     {post.tiktokPostId && (<><span className="meta-divider" /><span><Icon name="film" />TikTok · {post.tiktokPostId}</span></>)}
                   </div>
+                </div>
+                <div className="post-actions">
+                  <input
+                    type="checkbox"
+                    className="post-check"
+                    checked={selected.includes(post.id)}
+                    onChange={() => toggleSelected(post.id)}
+                    aria-label={`Sélectionner ${post.title}`}
+                    title="Sélectionner"
+                  />
+                  <button onClick={() => void onDeletePublished([post.id])} aria-label={`Supprimer ${post.title} de l’historique`} title="Supprimer de l’historique"><Icon name="trash" /></button>
                 </div>
               </article>
             ))}
