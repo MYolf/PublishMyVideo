@@ -14,25 +14,87 @@ const execFile = promisify(execFileCallback);
 export type TranscodeResult = { sizeBytes: number; mimeType: string; durationMs: number | null };
 
 // Converts any readable input into TikTok's safest profile: MP4 / H.264 / 8-bit yuv420p /
-// AAC, with the moov atom up front. Resolution, frame rate and duration are preserved;
-// CRF 18 keeps the video visually lossless. AV1 sources are often 10-bit, and TikTok's
-// thumbnail pipeline only handles standard 8-bit profiles, so -pix_fmt is essential.
-// Videos produced by download and AI-avatar tools additionally carry quirks TikTok
-// chokes on: extra cover-art video tracks (skipped by mapping only the first video
-// stream), chapters and stale metadata (stripped), and odd dimensions (rounded to even).
-function runFfmpeg(inputPath: string, outputPath: string) {
-  const args = [
+// AAC, with the moov atom up front. Frame rate and duration are preserved. AV1 sources
+// are often 10-bit, and TikTok's thumbnail pipeline only handles standard 8-bit
+// profiles, so both paths convert to nv12/yuv420p. Videos produced by download and
+// AI-avatar tools additionally carry quirks TikTok chokes on: extra cover-art video
+// tracks (skipped by mapping only the first video stream), chapters and stale metadata
+// (stripped), and odd dimensions (rounded to even).
+//
+// Output is also fitted inside TikTok's 1080p canvas (1080x1920 portrait, 1920x1080
+// landscape, never upscaled): TikTok recompresses everything to ~1080p anyway, so
+// 4K output only made conversion, storage and the chunked upload to TikTok several
+// times slower and larger for no visible gain.
+const SCALE_WIDTH = "if(gt(iw,ih),1920,1080)";
+const SCALE_HEIGHT = "if(gt(iw,ih),1080,1920)";
+const SCALE_CPU = `scale=w=${SCALE_WIDTH}:h=${SCALE_HEIGHT}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
+
+const COMMON_ARGS = [
+  "-map", "0:v:0", "-map", "0:a?",
+  "-movflags", "+faststart", "-avoid_negative_ts", "make_zero",
+  "-c:a", "aac", "-b:a", "160k",
+  "-map_metadata", "-1", "-map_chapters", "-1",
+  "-y",
+] as const;
+
+// Probes once per process whether the NVIDIA hardware encoder answers on this
+// machine, by encoding a single tiny black frame to /dev/null. A CPU-only machine
+// spends that once, then every conversion goes straight to the x264 path.
+let nvencProbe: Promise<boolean> | null = null;
+function hasNvidiaNvenc() {
+  nvencProbe ??= execFile(
+    ffmpegPath!,
+    ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256", "-frames:v", "1", "-c:v", "h264_nvenc", "-f", "null", "-"],
+    { timeout: 30_000, windowsHide: true, maxBuffer: 1024 * 1024 },
+  ).then(() => true, () => false);
+  return nvencProbe;
+}
+
+// Full-GPU path: NVDEC decodes, scale_cuda resizes, NVENC re-encodes — frames never
+// transit through system memory. ~8x faster than x264 on 4K AV1 sources, which is
+// the dominant case: software x264 on such files runs near or below real time and
+// made conversions look endless.
+function gpuFfmpegArgs(inputPath: string, outputPath: string) {
+  return [
+    "-hide_banner", "-loglevel", "error",
+    "-hwaccel", "cuda", "-hwaccel_output_format", "cuda",
+    "-i", inputPath,
+    ...COMMON_ARGS,
+    "-vf", `scale_cuda=w=${SCALE_WIDTH}:h=${SCALE_HEIGHT}:force_original_aspect_ratio=decrease:force_divisible_by=2:format=nv12`,
+    "-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "21", "-b:v", "0",
+    outputPath,
+  ];
+}
+
+// Software fallback for machines without usable NVENC, or sources NVDEC cannot
+// decode: the 1080p fit alone cuts x264's workload by 4x compared to 4K output.
+function cpuFfmpegArgs(inputPath: string, outputPath: string) {
+  return [
     "-hide_banner", "-loglevel", "error",
     "-i", inputPath,
-    "-map", "0:v:0", "-map", "0:a?",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-    "-movflags", "+faststart", "-avoid_negative_ts", "make_zero",
-    "-c:a", "aac", "-b:a", "160k",
-    "-map_metadata", "-1", "-map_chapters", "-1",
-    "-y", outputPath,
+    ...COMMON_ARGS,
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+    "-vf", SCALE_CPU,
+    outputPath,
   ];
-  return execFile(ffmpegPath!, args, { timeout: 10 * 60 * 1000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
+}
+
+async function runFfmpeg(inputPath: string, outputPath: string) {
+  const run = (args: string[]) => execFile(ffmpegPath!, args, { timeout: 10 * 60 * 1000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
+  // The GPU run is attempted first when the probe succeeded. It can still fail on a
+  // source NVDEC refuses (exotic codec/profile) or on a mid-run driver hiccup; the
+  // CPU run then redoes the whole file, overwriting any partial output.
+  if (await hasNvidiaNvenc()) {
+    try {
+      await run(gpuFfmpegArgs(inputPath, outputPath));
+      return;
+    } catch (error) {
+      console.warn("Hardware-accelerated conversion failed, retrying in software", {
+        reason: error instanceof Error ? error.message.slice(0, 300) : "unknown",
+      });
+    }
+  }
+  await run(cpuFfmpegArgs(inputPath, outputPath));
 }
 
 // ffmpeg exits non-zero on a bare -i probe, printing the container summary (including
