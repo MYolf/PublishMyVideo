@@ -249,7 +249,7 @@ button{cursor:pointer}
 .secondary-button:hover{background:var(--paper);border-color:#b9bfcd}
 .modal-secondary{margin-top:10px}
 .modal-connect{text-decoration:none;margin-top:15px}
-.modal-connect svg{margin-left:auto}
+.modal-connect>svg{margin-left:auto}
 .danger-button{width:100%;margin-top:16px;padding:10px;border:0;background:transparent;color:var(--bad);font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;border-radius:8px}
 .danger-button:hover{background:var(--bad-soft)}
 

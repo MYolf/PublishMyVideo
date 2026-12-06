@@ -1,5 +1,6 @@
 import { Icon } from "@/components/app/Icon";
 import type { TikTokAccount } from "@/components/app/types";
+import TiktokLogo from "../logos/tiktok";
 
 type Props = {
   open: boolean;
@@ -28,7 +29,8 @@ export function AccountDialog({ open, account, onClose, onDisconnect, onDeleteAc
         <form method="get" action="/api/auth/start/tiktok">
           <input type="hidden" name="intent" value="connect" />
           <button type="submit" className="primary-button modal-connect">
-            {account ? "Reconnecter avec les autorisations" : "Continuer vers TikTok"}<Icon name="arrow" />
+            <span className="p-2"><TiktokLogo mode="dark" title="" /></span>
+            {account ? "Reconnecter avec les autorisations TikTok" : "Continuer avec TikTok"}<Icon name="arrow" />
           </button>
         </form>
         {account && <button className="secondary-button modal-secondary" onClick={onDisconnect}>Déconnecter TikTok et annuler les vidéos</button>}
