@@ -101,10 +101,15 @@ async function publish(post: DuePost) {
   const videoSize = Number(remote.ContentLength);
   if (!Number.isFinite(videoSize) || videoSize <= 0) throw new Error("La vidéo n’est plus disponible dans le stockage privé");
   const megabyte = 1024 * 1024;
-  // TikTok chunk rules: one whole request below 5 MB; otherwise chunks of at most 64 MB
-  // (the last one absorbing the trailing bytes), uploaded sequentially.
-  const chunkSize = videoSize < 5 * megabyte ? videoSize : Math.min(64 * megabyte, videoSize);
-  const totalChunks = Math.ceil(videoSize / chunkSize);
+  // TikTok chunk rules (Media Transfer guide): videos below 5 MB are sent whole;
+  // anything bigger is split into sequential chunks of at most 32 MiB, well inside the
+  // documented 5–64 MB per-chunk envelope. total_chunk_count is video_size divided by
+  // chunk_size ROUNDED DOWN — the trailing bytes belong to the final chunk, which may
+  // exceed chunk_size (up to 128 MB). Math.ceil here was rejected by TikTok's validator
+  // with invalid_params "The total chunk count is invalid" on every multi-chunk video,
+  // which only surfaced once a file crossed the single-chunk threshold.
+  const chunkSize = Math.min(32 * megabyte, videoSize);
+  const totalChunks = Math.floor(videoSize / chunkSize);
   let initResponse: Response;
   try { initResponse = await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
     method: "POST",
@@ -127,7 +132,13 @@ async function publish(post: DuePost) {
   }); } catch { throw new Error("INIT_OUTCOME_UNKNOWN: TikTok did not return a confirmation. Automatic retry stopped to prevent a duplicate."); }
   const init = await initResponse.json() as { data?: { publish_id?: string; upload_url?: string }; error?: { code?: string; message?: string } };
   if (initResponse.status >= 500) throw new Error("INIT_OUTCOME_UNKNOWN: TikTok did not return a confirmation. Automatic retry stopped to prevent a duplicate.");
-  if (!initResponse.ok || init.error?.code !== "ok" || !init.data?.publish_id || !init.data.upload_url) throw new Error(`TikTok initialization failed (${init.error?.code || initResponse.status})`);
+  // TikTok's error message names the offending field ("The total chunk count is
+  // invalid") — keep it, not just the code, or failures are undiagnosable from the
+  // post's last_error alone.
+  if (!initResponse.ok || init.error?.code !== "ok" || !init.data?.publish_id || !init.data.upload_url) {
+    const detail = init.error?.message ? `: ${init.error.message}` : "";
+    throw new Error(`TikTok initialization failed (${init.error?.code || initResponse.status}${detail})`);
+  }
   post.publish_id = init.data.publish_id;
   await db`UPDATE scheduled_post SET publish_id = ${post.publish_id}, updated_at = now() WHERE id = ${post.id} AND status = 'publishing'`;
   await db`INSERT INTO publication_history (post_id, event, detail) VALUES (${post.id}, 'tiktok_media_requested', ${db.json({ publishId: post.publish_id, transport: "FILE_UPLOAD", chunks: totalChunks })})`;
@@ -145,14 +156,16 @@ async function publish(post: DuePost) {
     try {
       for (let index = 0; index < totalChunks; index++) {
         const first = index * chunkSize;
-        const last = Math.min(videoSize, first + chunkSize) - 1;
+        // Non-final chunks are exactly chunk_size bytes; the final one carries every
+        // trailing byte up to the end of the file (TikTok allows it up to 128 MB).
+        const last = index === totalChunks - 1 ? videoSize - 1 : first + chunkSize - 1;
         const length = last - first + 1;
         const buffer = Buffer.alloc(length);
         await file.read(buffer, 0, length, first);
         const response = await fetch(init.data.upload_url, {
           method: "PUT",
           headers: { "content-type": post.mime_type || "video/mp4", "content-length": String(length), "content-range": `bytes ${first}-${last}/${videoSize}` },
-          body: buffer, cache: "no-store", signal: AbortSignal.timeout(300_000),
+          body: buffer, cache: "no-store", signal: AbortSignal.timeout(600_000),
         });
         if (response.status !== 201 && response.status !== 206 && response.status !== 200) {
           const detail = await response.text().catch(() => "");
