@@ -12,7 +12,7 @@ export default function TermsPage() {
       <p className="legal-lead">Ces conditions encadrent l’accès au service Publish My Vidéo, édité par Théo sous le nom Lyviia TV, depuis la France. En créant un compte ou en utilisant le service, vous les acceptez.</p>
 
       <h2>1. Le service</h2>
-      <p>Publish My Vidéo permet de préparer une vidéo, sa légende et ses paramètres, puis de planifier son envoi vers un compte TikTok connecté. La publication dépend de l’accès accordé par TikTok, de la disponibilité de ses services et du fonctionnement des prestataires techniques. Publish My Vidéo ne garantit ni une heure exacte de traitement par TikTok, ni l’acceptation ou la visibilité d’une publication.</p>
+      <p>Publish My Vidéo permet de préparer une vidéo, sa légende et ses paramètres, puis de planifier son envoi vers un compte TikTok connecté. La publication dépend de l’accès accordé par TikTok, de la disponibilité de ses services et du fonctionnement des prestataires techniques. La publication est déclenchée automatiquement par lots : elle peut démarrer environ un quart d’heure après l’heure choisie. Publish My Vidéo ne garantit ni une heure exacte de traitement par TikTok, ni l’acceptation ou la visibilité d’une publication.</p>
 
       <h2>2. Compte et accès TikTok</h2>
       <p>Vous devez utiliser un compte que vous êtes autorisé à gérer et protéger vos moyens de connexion. La connexion TikTok et l’accès à la publication sont distincts. Vous pouvez retirer l’accès de Publish My Vidéo en déconnectant TikTok dans l’application ou dans les paramètres de TikTok. Le retrait peut empêcher l’exécution des publications programmées.</p>

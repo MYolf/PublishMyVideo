@@ -83,6 +83,7 @@ export function ComposerForm(props: Props) {
           <div className="schedule-label"><Icon name="calendar" /><span>Date de publication</span></div>
           <input className="text-input datetime-input" aria-label="Date et heure de publication" type="datetime-local" value={props.scheduledAt} onChange={event => props.onScheduledAtChange(event.target.value)} />
           <div className="timezone-note"><Icon name="globe" />Heure locale · {Intl.DateTimeFormat().resolvedOptions().timeZone}</div>
+          <div className="timezone-note"><Icon name="info" />La vidéo part automatiquement dans les ~15 minutes qui suivent l’heure choisie.</div>
           {props.creator && (
             <TikTokSettings
               creator={props.creator}

@@ -315,7 +315,18 @@ async function runOnce() {
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required to run the publishing worker");
   console.info("Publish My Vidéo worker started; polling the durable PostgreSQL schedule");
+  // Under GitHub Actions the worker runs on a cron schedule with WORKER_MAX_RUNTIME_MS
+  // set: once the deadline passes, no new iteration starts so the job ends by itself
+  // instead of being killed by the runner. An iteration already in flight always runs
+  // to completion (chunk uploads and ffmpeg carry their own timeouts), and every step
+  // is resumable from the database for the next run. Unset = run forever (local/VPS).
+  const maxRuntimeMs = Number(process.env.WORKER_MAX_RUNTIME_MS || 0);
+  const startedAt = Date.now();
   while (!stopping) {
+    if (maxRuntimeMs > 0 && Date.now() - startedAt >= maxRuntimeMs) {
+      console.info("Worker runtime window reached; exiting cleanly", { ranMs: Date.now() - startedAt });
+      break;
+    }
     try { await runOnce(); } catch (error) { console.error("Worker iteration failed", error); }
     await new Promise(resolve => setTimeout(resolve, Number(process.env.WORKER_POLL_INTERVAL_MS || 5000)));
   }

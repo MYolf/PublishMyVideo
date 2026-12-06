@@ -1,0 +1,52 @@
+# The publishing worker runs on GitHub Actions cron instead of a dedicated server.
+# On public repos standard runners are free with unlimited minutes, so a 5-minute
+# cron approximates an always-on worker. GitHub cron itself lags 3–15 minutes, which
+# is why the app's UI tells creators their post goes out within ~15 minutes of the
+# chosen time.
+#
+# WORKER_MAX_RUNTIME_MS makes the worker stop claiming new work after 4 minutes and
+# exit cleanly; an iteration in flight (upload or ffmpeg) always completes, and the
+# hard backstop is the job-level timeout-minutes below. The concurrency group chains
+# a delayed run back-to-back instead of overlapping two workers on the same posts
+# (posts are also protected by FOR UPDATE SKIP LOCKED in the database).
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+# DATABASE_URL, TOKEN_ENCRYPTION_KEY, TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET,
+# S3_ENDPOINT, S3_REGION (optional, defaults to "auto"), S3_BUCKET,
+# S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY — same values as the local .env.
+#
+# TIKTOK_CLIENT_AUDITED stays "false" until TikTok approves and audits the client;
+# flip it here (or move the worker to the VPS where .env governs) when that happens.
+name: Publishing worker
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+concurrency:
+  group: publishing-worker
+  cancel-in-progress: false
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx src/worker.ts
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          S3_REGION: ${{ secrets.S3_REGION }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          TIKTOK_CLIENT_AUDITED: "false"
+          WORKER_POLL_INTERVAL_MS: "5000"
+          WORKER_MAX_RUNTIME_MS: "240000"
