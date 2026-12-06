@@ -25,8 +25,15 @@ export type TranscodeResult = { sizeBytes: number; mimeType: string; durationMs:
 // landscape, never upscaled): TikTok recompresses everything to ~1080p anyway, so
 // 4K output only made conversion, storage and the chunked upload to TikTok several
 // times slower and larger for no visible gain.
-const SCALE_WIDTH = "if(gt(iw,ih),1920,1080)";
-const SCALE_HEIGHT = "if(gt(iw,ih),1080,1920)";
+//
+// The w/h values are scale expressions, and the filtergraph grammar treats ',' as a
+// filter separator: an unquoted "if(gt(iw,ih),1920,1080)" therefore dies at parse time
+// with "No option name near 'if(gt(iw'". Single quotes neutralize the separator, and
+// execFile passes arguments without a shell, so the quotes reach FFmpeg's filtergraph
+// parser verbatim. The min() halves honor the "never upscaled" promise above: a video
+// already inside the canvas keeps its exact dimensions.
+const SCALE_WIDTH = "'if(gt(iw,ih),min(iw,1920),min(iw,1080))'";
+const SCALE_HEIGHT = "'if(gt(iw,ih),min(ih,1080),min(ih,1920))'";
 const SCALE_CPU = `scale=w=${SCALE_WIDTH}:h=${SCALE_HEIGHT}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
 
 const COMMON_ARGS = [
