@@ -1,0 +1,27 @@
+# Unité systemd du worker de publication — procédure complète dans deploy/VPS.md.
+#
+# Le worker tourne en continu : le .env du VPS ne définit PAS WORKER_MAX_RUNTIME_MS
+# (non défini = boucle infinie, cf. src/worker.ts). Les erreurs d'itération sont avalées
+# par la boucle ; Restart=always couvre les crashs réels (démarrage, OOM, kill -9) et
+# les redémarrages réseau longs. Sur SIGTERM, le worker achève l'itération en cours
+# (upload/ffmpeg) puis sort — systemd attend jusqu'à TimeoutStopSec avant de tuer.
+[Unit]
+Description=Publish My Vidéo — worker de publication
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pmv
+Group=pmv
+WorkingDirectory=/opt/publishmyvideo
+EnvironmentFile=/opt/publishmyvideo/.env
+ExecStart=/usr/bin/npx tsx src/worker.ts
+Restart=always
+RestartSec=10
+# Le worker n'écoute aucun port : il ne fait que des connexions sortantes
+# (Postgres, S3, API TikTok). Pas de surface d'attaque réseau à durcir.
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
