@@ -20,7 +20,7 @@ async function waitForUploadReady(id: string, maxAttempts: number, intervalMs: n
     if (response.ok) {
       const data = await response.json() as { status?: string };
       if (data.status === "ready") return "ready";
-      if (data.status === "deleted" || data.status === "attached") return "failed";
+      if (data.status === "deleted" || data.status === "attached" || data.status === "purged") return "failed";
     }
     await new Promise(resolve => setTimeout(resolve, intervalMs));
   }

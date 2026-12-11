@@ -9,6 +9,10 @@ User=pmv
 Group=pmv
 WorkingDirectory=/opt/publishmyvideo
 Environment=NODE_ENV=production
+# Transcodage ffmpeg et upload par chunks écrivent des vidéos temporaires (jusqu'à
+# ~500 Mo). /tmp peut être monté en tmpfs (RAM) selon la distribution : /var/tmp est
+# toujours sur disque, ce qui protège les 2 Go de RAM du VPS Starter.
+Environment=TMPDIR=/var/tmp
 ExecStart=/usr/bin/npm run worker
 Restart=always
 RestartSec=10

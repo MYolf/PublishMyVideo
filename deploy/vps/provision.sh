@@ -70,8 +70,13 @@ systemctl enable pmv-worker.service pmv-web.service caddy.service
 
 # Caddy en attente d'un vrai domaine ; le Caddyfile par défaut est remplacé à l'étape DNS.
 # cp -n ne suffirait pas : le paquet caddy d'Ubuntu crée déjà /etc/caddy/Caddyfile.
-# NB : relancer provision.sh remet le Caddyfile du kit (remplace toute modif manuelle).
-cp "$REPO_DIR/deploy/vps/Caddyfile" /etc/caddy/Caddyfile
+# Le Caddyfile du kit n'est installé que s'il manque ou contient encore le domaine
+# placeholder : un domaine réel déjà configuré n'est jamais écrasé par une relance.
+if [ ! -f /etc/caddy/Caddyfile ] || grep -q "votre-domaine.example" /etc/caddy/Caddyfile; then
+  cp "$REPO_DIR/deploy/vps/Caddyfile" /etc/caddy/Caddyfile
+else
+  echo "Caddyfile existant conservé (domaine déjà configuré)."
+fi
 
 if [ ! -f "$REPO_DIR/.env.local" ]; then
   cat <<'FIN'

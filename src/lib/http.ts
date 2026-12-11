@@ -10,10 +10,20 @@ export function jsonError(error: unknown) {
   return Response.json({ error: "INTERNAL_ERROR", message: "Une erreur est survenue. Réessayez dans quelques instants." }, { status: 500 });
 }
 
+// Derrière un reverse proxy (Caddy sur le VPS), request.url est construit depuis le
+// hostname d'écoute local (127.0.0.1 → localhost) et non depuis le Host public :
+// comparer l'Origin du navigateur à request.url seul rejette donc toutes les mutations.
+// L'origine de référence est APP_URL (la même que celle des callbacks OAuth), avec le
+// fallback request.url pour le développement local où APP_URL pointe vers la prod.
 export function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return false;
-  try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
+  try {
+    if (new URL(origin).origin === new URL(request.url).origin) return true;
+    const appUrl = process.env.APP_URL;
+    if (!appUrl) return false;
+    return new URL(origin).origin === new URL(appUrl).origin;
+  } catch { return false; }
 }
 
 export function cookieValue(request: Request, name: string) {

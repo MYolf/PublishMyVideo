@@ -252,11 +252,15 @@ async function cleanupPublished() {
 
 async function cleanupExpiredMedia() {
   const db = getDb();
+  // Lignes expirées ou marquées 'deleted' : l'objet est supprimé du stockage puis la
+  // ligne passe en 'purged' (état final) pour ne plus jamais être re-sélectionnée.
+  // Le tri sur expires_at garantit une progression déterministe du rattrapage.
   const rows = await db<{ id: string; object_key: string }[]>`
-    SELECT id, object_key FROM media_upload WHERE status IN ('uploading', 'transcoding', 'ready', 'deleted') AND expires_at <= now()
-    OR status = 'deleted' LIMIT 10`;
+    SELECT id, object_key FROM media_upload
+    WHERE (status IN ('uploading', 'transcoding', 'ready') AND expires_at <= now()) OR status = 'deleted'
+    ORDER BY expires_at LIMIT 10`;
   for (const row of rows) {
-    try { await deleteObject(row.object_key); await db`UPDATE media_upload SET status = 'deleted' WHERE id = ${row.id}`; }
+    try { await deleteObject(row.object_key); await db`UPDATE media_upload SET status = 'purged' WHERE id = ${row.id}`; }
     catch (error) { console.error("Expired media cleanup will retry", { mediaId: row.id, error: error instanceof Error ? error.message : "unknown" }); }
   }
   const failed = await db<{ id: string; file_key: string }[]>`SELECT id, file_key FROM scheduled_post WHERE status = 'failed' AND failure_expires_at <= now() AND file_key IS NOT NULL LIMIT 10`;
@@ -290,6 +294,29 @@ async function recoverStale() {
     updated_at = now() WHERE status = 'publishing' AND updated_at < now() - interval '15 minutes'`;
 }
 
+const STALE_PROCESSING_ERROR = "TikTok n'a jamais confirmé le résultat de cette publication (aucune réponse depuis 24 h). Elle est marquée échouée pour libérer le quota ; replanifiez une nouvelle vidéo si nécessaire.";
+
+// Un post 'processing' sans aucun événement d'historique depuis 24 h est mort : chaque
+// entrée en 'processing' écrit un événement à la seconde près, et le polling TikTok qui
+// progresse finit toujours par un événement terminal. Restent les cas où TikTok ne
+// répond plus ou répond en erreur en boucle : sans cette garde, le post occuperait le
+// quota de 6 posts pour toujours (pollProcessing rafraîchit updated_at, donc il ne peut
+// pas servir de marqueur). retry_allowed = false comme pour INIT_OUTCOME_UNKNOWN :
+// l'issue réelle est inconnue, un nouveau publish_id pourrait doubler la publication.
+async function failStaleProcessing() {
+  const db = getDb();
+  const rows = await db<{ id: string }[]>`
+    UPDATE scheduled_post SET status = 'failed', last_error = ${STALE_PROCESSING_ERROR.slice(0, 500)},
+      retry_allowed = false, failure_expires_at = now() + interval '30 days', updated_at = now()
+    WHERE status = 'processing'
+      AND NOT EXISTS (SELECT 1 FROM publication_history h WHERE h.post_id = scheduled_post.id AND h.created_at > now() - interval '24 hours')
+    RETURNING id`;
+  for (const row of rows) {
+    await db`INSERT INTO publication_history (post_id, event, detail) VALUES (${row.id}, 'failed', ${db.json({ message: "stale_processing_no_tiktok_confirmation" })})`;
+    console.error("Processing post failed after 24h without TikTok confirmation", { postId: row.id });
+  }
+}
+
 async function runOnce() {
   const db = getDb();
   const post = await claimDuePost();
@@ -304,6 +331,7 @@ async function runOnce() {
   await processTranscoding();
   await pollProcessing();
   await recoverStale();
+  await failStaleProcessing();
   await cleanupPublished();
   await cleanupExpiredMedia();
   await cleanupDeletedAccounts();
