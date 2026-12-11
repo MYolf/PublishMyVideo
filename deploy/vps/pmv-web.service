@@ -1,0 +1,25 @@
+[Unit]
+Description=Publish My Vidéo application web (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pmv
+Group=pmv
+WorkingDirectory=/opt/publishmyvideo
+Environment=NODE_ENV=production
+Environment=PORT=3000
+# Écoute uniquement en local ; caddy fait la terminaison HTTPS sur 80/443.
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/npm run start
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pmv-web
+
+[Install]
+WantedBy=multi-user.target

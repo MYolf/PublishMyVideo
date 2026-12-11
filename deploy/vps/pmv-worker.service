@@ -1,0 +1,26 @@
+[Unit]
+Description=Publish My Vidéo worker (file d'attente PostgreSQL durable)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pmv
+Group=pmv
+WorkingDirectory=/opt/publishmyvideo
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm run worker
+Restart=always
+RestartSec=10
+# SIGTERM : le worker termine l'itération en cours puis s'arrête proprement.
+# Au-delà de ce délai systemd force SIGKILL ; c'est sans risque pour les posts :
+# le worker est crash-safe (FOR UPDATE SKIP LOCKED + recoverStale + garde
+# INIT_OUTCOME_UNKNOWN), aucun doublon ne peut être publié.
+TimeoutStopSec=90
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pmv-worker
+
+[Install]
+WantedBy=multi-user.target

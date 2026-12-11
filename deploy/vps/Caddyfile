@@ -1,0 +1,10 @@
+# Remplacer le domaine ci-dessous par le vôtre, puis :
+#   sudo cp /opt/publishmyvideo/deploy/vps/Caddyfile /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+# Caddy obtient et renouvelle automatiquement le certificat Let's Encrypt.
+# Le domaine doit pointer (A record) vers l'IP publique du VPS,
+# et c'est ce domaine qui doit être configuré comme APP_URL dans .env.local
+# et enregistré auprès de Google OAuth et TikTok Login Kit.
+votre-domaine.example {
+	reverse_proxy 127.0.0.1:3000
+}
