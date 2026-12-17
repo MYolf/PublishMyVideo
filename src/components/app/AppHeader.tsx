@@ -12,7 +12,7 @@ export function AppHeader({ mode, user, account, onLogout }: Props) {
   return (
     <header className="topbar">
       <a className="brand" href="#home" aria-label="Publish My Vidéo, accueil">
-        <span className="brand-mark"><Icon name="spark" /></span>
+        <span className="brand-mark"><img src="/pmv-app-icon.png" alt="" width={38} height={38} /></span>
         <span>Publish My <span className="brand-light">Vidéo</span></span>
       </a>
       {mode === "guest" && <span className="private-chip"><Icon name="lock" />Espace sécurisé</span>}
